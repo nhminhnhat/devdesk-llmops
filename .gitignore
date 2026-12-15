@@ -1,0 +1,44 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Model weights, artifacts & datasets
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.gguf
+*.onnx
+data/
+outputs/
+runs/
+checkpoints/
+mlruns/
+mlartifacts/
+
+# Modal & Benchmarks runtime artifacts
+modal_serving/.spend-ledger.jsonl
+benchmarks/results/*.json
+benchmarks/results/*.csv
+!benchmarks/results/.gitkeep
+!deploy/**/.gitkeep
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
