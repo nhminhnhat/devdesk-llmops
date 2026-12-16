@@ -1,0 +1,77 @@
+version: "v1.0"
+description: "Single Source of Truth for DevDesk-AI PEFT training hyperparameters and cloud GPU profiles."
+
+model:
+  base_model_id: "Qwen/Qwen3-4B-Instruct-2507"
+  max_seq_len: 2048
+
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.0
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+training:
+  learning_rate: 0.0002
+  per_device_batch_size: 4
+  grad_accum_steps: 4
+  packing: true
+  seed: 42
+
+modes:
+  smoke:
+    max_steps: 10
+    num_train_epochs: 1.0
+  full:
+    max_steps: -1
+    num_train_epochs: 2.0
+
+skills:
+  sql:
+    adapter_name: "sql-copilot-lora"
+    train_file: "sql/sql_gretelai_train.jsonl"
+    val_file: "sql/sql_gretelai_val.jsonl"
+  python:
+    adapter_name: "python-code-lora"
+    train_file: "python/py_opencodeinstruct_train.jsonl"
+    val_file: "python/py_opencodeinstruct_val.jsonl"
+
+cloud:
+  default_gpu: "a100"
+  budget_cap_usd: 10.0
+  budget_since_utc: "2026-12-16T00:00:00Z"
+  timeout_sec: 1800
+  ledger_path: "training/.spend-ledger.jsonl"
+  modal_secret_name: "devdesk-secrets"
+  volumes:
+    hf_cache: "devdesk-hf-cache"
+    outputs: "devdesk-train-outputs"
+  gpu_profiles:
+    a100:
+      modal_gpu: "A100-40GB"
+      rate_per_hour_usd: 2.10
+      smoke_estimated_sec: 180
+      full_estimated_sec: 420
+    a10g:
+      modal_gpu: "A10G"
+      rate_per_hour_usd: 1.10
+      smoke_estimated_sec: 260
+      full_estimated_sec: 780
+    t4:
+      modal_gpu: "T4"
+      rate_per_hour_usd: 0.59
+      smoke_estimated_sec: 420
+      full_estimated_sec: 1500
+    kaggle_t4:
+      modal_gpu: null
+      rate_per_hour_usd: 0.0
+      smoke_estimated_sec: 420
+      full_estimated_sec: 1500
+      parallel_strategy: "task_per_gpu"

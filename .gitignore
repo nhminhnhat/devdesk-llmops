@@ -31,7 +31,7 @@ mlruns/
 mlartifacts/
 
 # Modal & Benchmarks runtime artifacts
-modal_serving/.spend-ledger.jsonl
+training/.spend-ledger.jsonl
 benchmarks/results/*.json
 benchmarks/results/*.csv
 !benchmarks/results/.gitkeep

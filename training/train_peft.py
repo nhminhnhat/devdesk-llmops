@@ -60,14 +60,14 @@ class TrainConfig:
     load_in_4bit: bool | None = None  # None auto-selects BF16 on Ampere+ or 4-bit on T4.
     seed: int = 42
     hf_repo_id: str | None = None
+    max_steps: int | None = None
+    num_train_epochs: float | None = None
 
-    @property
-    def max_steps(self) -> int:
-        return 10 if self.mode == "smoke" else -1
-
-    @property
-    def num_train_epochs(self) -> float:
-        return 1.0 if self.mode == "smoke" else 2.0
+    def __post_init__(self) -> None:
+        if self.max_steps is None:
+            object.__setattr__(self, "max_steps", 10 if self.mode == "smoke" else -1)
+        if self.num_train_epochs is None:
+            object.__setattr__(self, "num_train_epochs", 1.0 if self.mode == "smoke" else 2.0)
 
 
 def resolve_hardware_settings(cfg: TrainConfig, bf16_supported: bool) -> dict[str, Any]:
