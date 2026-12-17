@@ -4,11 +4,13 @@
 SKILL ?= sql
 MODE ?= smoke
 GPU ?=
+HF_REPO ?=
 GPU_FLAG := $(if $(GPU),--gpu $(GPU),)
+HF_REPO_FLAG := $(if $(HF_REPO),--hf-repo-id $(HF_REPO),)
 REPO_ROOT := $(CURDIR)
 
 help: ## Show available Phase 1 dev/debug targets
-	@awk 'BEGIN {FS = ":.*## "; print "Usage: make <target> [SKILL=sql|python] [GPU=a100|a10g|t4]\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "; print "Usage: make <target> [SKILL=sql|python] [GPU=a100|a10g|t4] [HF_REPO=user/repo]\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 check: ## Run ruff lint, pytest, and CWD=/tmp auto-import gate ($0)
 	@echo "[1/3] Ruff lint..."
@@ -33,4 +35,4 @@ smoke: check ## Run local gate + preflight + Modal smoke (YAML default: a10g)
 
 full: check ## Run local gate + preflight + Modal full (YAML default: a100)
 	modal run training/modal_runner.py --skill $(SKILL) --mode full --preflight
-	modal run training/modal_runner.py --skill $(SKILL) --mode full $(GPU_FLAG)
+	modal run training/modal_runner.py --skill $(SKILL) --mode full $(GPU_FLAG) $(HF_REPO_FLAG)
