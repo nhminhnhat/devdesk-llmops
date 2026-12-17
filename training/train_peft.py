@@ -16,6 +16,7 @@ Hardware Profiles:
 
 import json
 import os
+from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -148,18 +149,59 @@ def _log_metrics_safely(
         mlflow.log_metrics({k: float(v) for k, v in metrics.items() if isinstance(v, (int, float))})
 
 
+def build_sft_config_kwargs(
+    cfg: TrainConfig,
+    hardware: dict[str, Any],
+    output_dir: Path,
+    supported_fields: Collection[str],
+) -> dict[str, Any]:
+    """Build SFTConfig keyword args compatible with both Transformers v4 and v5."""
+    # Transformers v5 removed `warmup_ratio` and moved fractional warmup into `warmup_steps`.
+    warmup_key = "warmup_ratio" if "warmup_ratio" in supported_fields else "warmup_steps"
+    return {
+        "output_dir": str(output_dir),
+        "dataset_text_field": "text",
+        "max_length": cfg.max_seq_len,
+        "packing": hardware["packing"],
+        "bf16": hardware["bf16"],
+        "fp16": hardware["fp16"],
+        "max_grad_norm": 1.0,
+        "optim": "adamw_8bit",
+        "learning_rate": cfg.learning_rate,
+        "lr_scheduler_type": "cosine",
+        warmup_key: 0.05,
+        "per_device_train_batch_size": hardware["per_device_batch_size"],
+        "gradient_accumulation_steps": hardware["grad_accum_steps"],
+        "num_train_epochs": cfg.num_train_epochs,
+        "max_steps": cfg.max_steps,
+        "eval_strategy": "steps" if cfg.mode == "smoke" else "epoch",
+        "eval_steps": 5 if cfg.mode == "smoke" else None,
+        "logging_steps": 1 if cfg.mode == "smoke" else 5,
+        "save_strategy": "no" if cfg.mode == "smoke" else "epoch",
+        "seed": cfg.seed,
+        "report_to": "none",
+    }
+
+
 def run_training(cfg: TrainConfig) -> dict[str, Any]:
     """Run LoRA/QLoRA SFT on a CUDA GPU (GPU libraries are lazy-imported for CPU safety)."""
-    # Defer heavy CUDA/Unsloth imports so CPU unit tests can import this module offline.
+    # Import Unsloth before trl/transformers/datasets so kernel patches apply cleanly.
+    from unsloth import FastLanguageModel
+    from unsloth.chat_templates import train_on_responses_only
+
+    # isort: split
     import torch
     from datasets import load_dataset
     from trl import SFTConfig, SFTTrainer
-    from unsloth import FastLanguageModel
-    from unsloth.chat_templates import train_on_responses_only
 
     # Auto-detect BF16 support to switch cleanly between A100 BF16 and T4 4-bit FP16.
     hardware = resolve_hardware_settings(cfg, bf16_supported=torch.cuda.is_bf16_supported())
     dtype = torch.bfloat16 if hardware["bf16"] else torch.float16
+    adapter_out = cfg.output_dir / f"{cfg.skill}-copilot-lora"
+    # Fail fast on SFTConfig schema mismatches before downloading/loading 4B weights.
+    sft_args = SFTConfig(
+        **build_sft_config_kwargs(cfg, hardware, adapter_out, SFTConfig.__dataclass_fields__)
+    )
 
     train_rel, val_rel = TRAIN_DATA_FILES[cfg.skill]
     train_ds = load_dataset("json", data_files=str(cfg.data_dir / train_rel), split="train")
@@ -193,38 +235,6 @@ def run_training(cfg: TrainConfig) -> dict[str, Any]:
     # Convert JSON `messages` lists into flat ChatML strings across the whole dataset in batches.
     train_ds = train_ds.map(format_chat, batched=True)
     val_ds = val_ds.map(format_chat, batched=True)
-    adapter_out = cfg.output_dir / f"{cfg.skill}-copilot-lora"
-
-    sft_args = SFTConfig(
-        # Data and sequence packing
-        output_dir=str(adapter_out),
-        dataset_text_field="text",
-        max_length=cfg.max_seq_len,
-        packing=hardware["packing"],
-
-        # Precision and optimization
-        bf16=hardware["bf16"],
-        fp16=hardware["fp16"],
-        max_grad_norm=1.0,
-        optim="adamw_8bit",
-        learning_rate=cfg.learning_rate,
-        lr_scheduler_type="cosine",
-        warmup_ratio=0.05,
-
-        # Batching and training schedule
-        per_device_train_batch_size=hardware["per_device_batch_size"],
-        gradient_accumulation_steps=hardware["grad_accum_steps"],
-        num_train_epochs=cfg.num_train_epochs,
-        max_steps=cfg.max_steps,
-
-        # Evaluation, logging, and checkpointing
-        eval_strategy="steps" if cfg.mode == "smoke" else "epoch",
-        eval_steps=5 if cfg.mode == "smoke" else None,
-        logging_steps=1 if cfg.mode == "smoke" else 5,
-        save_strategy="no" if cfg.mode == "smoke" else "epoch",
-        seed=cfg.seed,
-        report_to="none",
-    )
     trainer = SFTTrainer(
         model=model,
         processing_class=tokenizer,

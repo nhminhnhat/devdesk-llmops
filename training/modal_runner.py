@@ -32,8 +32,15 @@ REMOTE_PROJECT_DIR = "/root/project"
 # 1. Configuration loader and append-only spend ledger (offline CPU-safe)
 
 
-def load_training_config(config_path: Path = DEFAULT_CONFIG_PATH) -> dict[str, Any]:
-    """Load training and cloud GPU profile settings from YAML."""
+def load_training_config(config_path: Path | None = None) -> dict[str, Any]:
+    """Load training and cloud GPU profile settings from YAML (local or Modal container)."""
+    if config_path is None:
+        # Modal Pass-2 imports this file from `/root`, where configs live under `/root/project`.
+        candidates = (
+            DEFAULT_CONFIG_PATH,
+            Path(f"{REMOTE_PROJECT_DIR}/configs/training.yaml"),
+        )
+        config_path = next((path for path in candidates if path.exists()), DEFAULT_CONFIG_PATH)
     return yaml.safe_load(config_path.read_text(encoding="utf-8"))
 
 
@@ -147,29 +154,22 @@ if modal is not None:
             .add_local_dir("data/processed", remote_path=f"{REMOTE_PROJECT_DIR}/data/processed")
     )
 
-    @app.function(
-        image=train_image,
-        gpu=_CLOUD_CONFIG["gpu_profiles"][_CLOUD_CONFIG["default_gpu"]]["modal_gpu"],
-        timeout=int(_CLOUD_CONFIG["timeout_sec"]),
-        volumes={HF_CACHE_DIR: hf_cache_vol, OUTPUTS_DIR: outputs_vol},
-        secrets=[modal.Secret.from_name(_CLOUD_CONFIG["modal_secret_name"])],
-    )
-    def train_remote(skill: str, mode: str, hf_repo_id: str | None = None) -> dict[str, Any]:
-        """Execute LoRA SFT inside the remote Modal GPU container."""
-        # Add mounted /root/project so `training.train_peft` resolves cleanly inside Modal.
+    def _build_remote_peft_config(
+        skill: str,
+        mode: str,
+        hf_repo_id: str | None = None,
+    ) -> Any:
+        """Merge Base + Overlay YAML into a remote `TrainConfig` inside the container."""
         if REMOTE_PROJECT_DIR not in sys.path:
             sys.path.insert(0, REMOTE_PROJECT_DIR)
-        from training.train_peft import TrainConfig, run_training
+        from training.train_peft import TrainConfig
 
         config = load_training_config(Path(f"{REMOTE_PROJECT_DIR}/configs/training.yaml"))
         model_cfg = config["model"]
         lora_cfg = config["lora"]
-        mode_overlay = config["modes"][mode]
         # Merge static base hyperparameters with the active mode overlay (smoke vs. full).
-        training_kwargs = {**config["training"], **mode_overlay}
-
-        start_time = time.monotonic()
-        peft_config = TrainConfig(
+        training_kwargs = {**config["training"], **config["modes"][mode]}
+        return TrainConfig(
             skill=skill,
             mode=mode,
             model_id=model_cfg["base_model_id"],
@@ -182,6 +182,64 @@ if modal is not None:
             lora_dropout=lora_cfg["dropout"],
             **training_kwargs,
         )
+
+    @app.function(image=train_image, gpu=None, timeout=120)
+    def preflight_remote(skill: str, mode: str) -> dict[str, Any]:
+        """Validate YAML, data paths, and SFTConfig on CPU inside the Modal image."""
+        peft_config = _build_remote_peft_config(skill, mode)
+        import transformers
+        import trl
+        from trl import SFTConfig
+
+        from training.train_peft import (
+            TRAIN_DATA_FILES,
+            build_sft_config_kwargs,
+            resolve_hardware_settings,
+        )
+
+        train_rel, val_rel = TRAIN_DATA_FILES[skill]
+        train_path = peft_config.data_dir / train_rel
+        val_path = peft_config.data_dir / val_rel
+        if not train_path.exists() or not val_path.exists():
+            raise FileNotFoundError(f"Missing processed dataset files: {train_path}, {val_path}")
+
+        warmup_key = "unknown"
+        for bf16_supported in (True, False):
+            hw = resolve_hardware_settings(peft_config, bf16_supported=bf16_supported)
+            kwargs = build_sft_config_kwargs(
+                peft_config,
+                hw,
+                peft_config.output_dir / f"{skill}-copilot-lora",
+                SFTConfig.__dataclass_fields__,
+            )
+            warmup_key = "warmup_ratio" if "warmup_ratio" in kwargs else "warmup_steps"
+            # Validate all SFTConfig keys without fp16/bf16 on a GPU-less preflight container.
+            SFTConfig(**{**kwargs, "bf16": False, "fp16": False})
+
+        return {
+            "status": "ok",
+            "skill": skill,
+            "mode": mode,
+            "transformers": transformers.__version__,
+            "trl": trl.__version__,
+            "train_lines": len(train_path.read_text(encoding="utf-8").splitlines()),
+            "val_lines": len(val_path.read_text(encoding="utf-8").splitlines()),
+            "warmup_key": warmup_key,
+        }
+
+    @app.function(
+        image=train_image,
+        gpu=_CLOUD_CONFIG["gpu_profiles"][_CLOUD_CONFIG["default_gpu"]]["modal_gpu"],
+        timeout=int(_CLOUD_CONFIG["timeout_sec"]),
+        volumes={HF_CACHE_DIR: hf_cache_vol, OUTPUTS_DIR: outputs_vol},
+        secrets=[modal.Secret.from_name(_CLOUD_CONFIG["modal_secret_name"])],
+    )
+    def train_remote(skill: str, mode: str, hf_repo_id: str | None = None) -> dict[str, Any]:
+        """Execute LoRA SFT inside the remote Modal GPU container."""
+        peft_config = _build_remote_peft_config(skill, mode, hf_repo_id=hf_repo_id)
+        from training.train_peft import run_training
+
+        start_time = time.monotonic()
         metrics = run_training(peft_config)
         # Modal Volumes buffer writes locally until commit() persists weights and adapters.
         hf_cache_vol.commit()
@@ -197,17 +255,27 @@ if modal is not None:
         budget_cap: float | None = None,
         hf_repo_id: str | None = None,
         dry_run: bool = False,
+        preflight: bool = False,
         allow_full_without_smoke: bool = False,
     ) -> None:
         """Run Cost Guard, dispatch Modal GPU training, and log actual spend."""
         # Validate CLI inputs and resolve active GPU profile
         config = load_training_config()
         cloud_cfg = config["cloud"]
-        gpu_key = gpu or cloud_cfg["default_gpu"]
+        default_gpu = (
+            cloud_cfg.get("default_smoke_gpu", cloud_cfg["default_gpu"])
+            if mode == "smoke"
+            else cloud_cfg["default_gpu"]
+        )
+        gpu_key = gpu or default_gpu
         gpu_profile = cloud_cfg["gpu_profiles"].get(gpu_key)
 
         if skill not in config["skills"] or mode not in {"smoke", "full"}:
             raise ValueError(f"Invalid skill={skill!r} or mode={mode!r}")
+        if preflight:
+            print(f"[Preflight] Checking Modal container & SFTConfig for {skill}/{mode}...")
+            print(f"Preflight completed: {preflight_remote.remote(skill, mode)}")
+            return
         if not gpu_profile or not gpu_profile.get("modal_gpu"):
             raise ValueError(f"Unsupported Modal GPU profile: {gpu_key!r}")
 

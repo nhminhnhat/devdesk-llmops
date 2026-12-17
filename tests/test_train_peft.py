@@ -14,6 +14,7 @@ from training.train_peft import (
     TrainConfig,
     _log_metrics_safely,
     build_assistant_only_labels,
+    build_sft_config_kwargs,
     resolve_hardware_settings,
 )
 
@@ -119,3 +120,18 @@ def test_log_metrics_safely_writes_local_json_without_mlflow(
     assert saved["config"]["skill"] == "sql"
     assert saved["hardware"]["bf16"] is True
     assert saved["metrics"]["train_loss"] == 0.42
+
+
+def test_build_sft_config_kwargs_handles_transformers_v4_and_v5(tmp_path: Path) -> None:
+    """Select warmup_ratio on Transformers v4 and warmup_steps on Transformers v5."""
+    cfg = TrainConfig(skill="sql", mode="smoke", output_dir=tmp_path)
+    hw = resolve_hardware_settings(cfg, bf16_supported=True)
+    out_dir = tmp_path / "sql-copilot-lora"
+
+    v4_kwargs = build_sft_config_kwargs(cfg, hw, out_dir, {"warmup_ratio", "warmup_steps"})
+    assert v4_kwargs["warmup_ratio"] == 0.05
+    assert "warmup_steps" not in v4_kwargs
+
+    v5_kwargs = build_sft_config_kwargs(cfg, hw, out_dir, {"warmup_steps"})
+    assert v5_kwargs["warmup_steps"] == 0.05
+    assert "warmup_ratio" not in v5_kwargs

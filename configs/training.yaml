@@ -45,6 +45,7 @@ skills:
 
 cloud:
   default_gpu: "a100"
+  default_smoke_gpu: "a10g"
   budget_cap_usd: 10.0
   budget_since_utc: "2026-12-16T00:00:00Z"
   timeout_sec: 1800

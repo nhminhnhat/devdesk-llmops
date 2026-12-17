@@ -26,6 +26,8 @@ A100_PROFILE = {
 def test_load_training_config_and_base_overlay_merge() -> None:
     """YAML separates Base from Overlay, merges cleanly, and logs overlay fields."""
     cfg = load_training_config()
+    assert cfg["cloud"]["default_gpu"] == "a100"
+    assert cfg["cloud"]["default_smoke_gpu"] == "a10g"
     assert isinstance(cfg["training"]["learning_rate"], float)
     assert "modes" not in cfg["training"]
     assert {"smoke", "full"} <= set(cfg["modes"])
@@ -129,3 +131,17 @@ def test_check_budget_guard_blocks_when_over_budget_cap(tmp_path: Path) -> None:
             budget_cap_usd=10.0,
             allow_full_without_smoke=True,
         )
+
+
+def test_load_training_config_falls_back_to_remote_project_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Resolve configs/training.yaml under REMOTE_PROJECT_DIR when cwd lacks configs/."""
+    import training.modal_runner as modal_runner
+
+    repo_root = Path(__file__).resolve().parent.parent
+    monkeypatch.setattr(modal_runner, "REMOTE_PROJECT_DIR", str(repo_root))
+    monkeypatch.chdir(tmp_path)
+
+    loaded = modal_runner.load_training_config()
+    assert loaded["cloud"]["default_gpu"] == "a100"
