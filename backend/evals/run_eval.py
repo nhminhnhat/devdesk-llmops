@@ -3,6 +3,7 @@
 import argparse
 import json
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -130,6 +131,18 @@ def grade_predictions(
     return records, summary
 
 
+def _resolve_hf_revision(repo_id: str | None) -> str | None:
+    """Best-effort Hugging Face Hub commit SHA lookup (returns None offline or when unset)."""
+    if not repo_id:
+        return None
+    try:
+        from huggingface_hub import HfApi
+
+        return HfApi().model_info(repo_id).sha
+    except Exception:
+        return None
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run DevDesk-AI offline or Kaggle quality eval.")
     parser.add_argument("--skill", choices=list(EVALUATORS), required=True)
@@ -170,7 +183,13 @@ def main() -> None:
     summary["skill"] = args.skill
     summary["model_id"] = args.model_id
     summary["adapter_id"] = args.adapter_id
+    summary["adapter_revision"] = (
+        None if args.predictions_file else _resolve_hf_revision(args.adapter_id)
+    )
     summary["load_in_4bit"] = args.load_in_4bit
+    summary["data_path"] = data_path.as_posix()
+    summary["max_new_tokens"] = args.max_new_tokens
+    summary["evaluated_at_utc"] = datetime.now(UTC).isoformat()
 
     run_name = args.run_name or f"{args.skill}_{'lora' if args.adapter_id else 'base'}"
     out_dir = args.output_dir / run_name
