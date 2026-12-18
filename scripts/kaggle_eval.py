@@ -124,7 +124,7 @@ def _stage(user: str, args: argparse.Namespace, pairs: list[str]) -> tuple[Path,
     drv = DRIVER_TEMPLATE
     for k, v in (("__PAIRS__", pairs), ("__LIMIT__", args.limit),
                  ("__SLUG__", args.dataset_slug), ("__USER__", user)):
-        drv = drv.replace(k, json.dumps(v))
+        drv = drv.replace(k, repr(v))
     (kn_dir / "kaggle_driver.py").write_text(drv, encoding="utf-8")
     return ds_dir, kn_dir, archive
 
