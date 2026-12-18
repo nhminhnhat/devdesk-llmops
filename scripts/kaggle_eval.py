@@ -9,12 +9,13 @@ import shutil
 import subprocess
 import tarfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-STAGE_DIR = REPO_ROOT / "outputs" / "kaggle_stage"
+STAGE_DIR = REPO_ROOT / ".cache" / "kaggle_stage"
 BUNDLE_FILES = (
     "backend/models/contracts.py", "backend/evals/eval_sql.py", "backend/evals/eval_python.py",
     "backend/evals/run_eval.py", "data/processed/sql/sql_gretelai_test.jsonl",
@@ -151,13 +152,27 @@ def _notify_desktop(title: str, body: str) -> None:
 
 
 def _pull_outputs(slug: str) -> int:
-    out = REPO_ROOT / "outputs" / "evals" / "kaggle_pull"
-    out.mkdir(parents=True, exist_ok=True)
-    if (res := _kaggle(["kernels", "output", slug, "-p", str(out), "-o"])).returncode != 0:
+    tmp = REPO_ROOT / ".cache" / "kaggle_pull_tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir(parents=True, exist_ok=True)
+    if (res := _kaggle(["kernels", "output", slug, "-p", str(tmp), "-o"])).returncode != 0:
         return res.returncode
-    cand = next((p for p in (out / "evals" / "summary_table.json", out / "summary_table.json")
-                 if p.exists()), None)
-    print(cand.read_text(encoding="utf-8") if cand else f"Downloaded outputs to {out}")
+    latest = REPO_ROOT / "outputs" / "evals" / "latest"
+    shutil.rmtree(latest, ignore_errors=True)
+    latest.mkdir(parents=True, exist_ok=True)
+    src_evals = tmp / "evals" if (tmp / "evals").is_dir() else tmp
+    shutil.copytree(src_evals, latest, dirs_exist_ok=True)
+    if src_evals != tmp:
+        for log in tmp.glob("*.log"):
+            shutil.copy2(log, latest / log.name)
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    hist = REPO_ROOT / "outputs" / "evals" / "history" / stamp
+    shutil.copytree(latest, hist, dirs_exist_ok=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    print(f"Saved latest -> {latest} | archive -> {hist}")
+    summary = latest / "summary_table.json"
+    if summary.exists():
+        print(summary.read_text(encoding="utf-8"))
     return 0
 
 
