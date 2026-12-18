@@ -128,6 +128,75 @@ def _stage(user: str, args: argparse.Namespace, pairs: list[str]) -> tuple[Path,
     return ds_dir, kn_dir, archive
 
 
+def _notify_desktop(title: str, body: str) -> None:
+    print("\a", end="", flush=True)
+    ps = shutil.which("powershell.exe") or (
+        "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+    )
+    if not Path(ps).exists():
+        return
+    t, b = title.replace("'", "''"), body.replace("'", "''")
+    script = (
+        "Add-Type -AssemblyName System.Windows.Forms;"
+        "$n = New-Object System.Windows.Forms.NotifyIcon;"
+        "$n.Icon = [System.Drawing.SystemIcons]::Information;"
+        f"$n.Visible = $true; $n.ShowBalloonTip(6000, '{t}', '{b}', 'Info');"
+        "Start-Sleep -Seconds 2; $n.Dispose()"
+    )
+    try:
+        subprocess.run([ps, "-NoProfile", "-Command", script], check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _pull_outputs(slug: str) -> int:
+    out = REPO_ROOT / "outputs" / "evals" / "kaggle_pull"
+    out.mkdir(parents=True, exist_ok=True)
+    if (res := _kaggle(["kernels", "output", slug, "-p", str(out), "-o"])).returncode != 0:
+        return res.returncode
+    cand = next((p for p in (out / "evals" / "summary_table.json", out / "summary_table.json")
+                 if p.exists()), None)
+    print(cand.read_text(encoding="utf-8") if cand else f"Downloaded outputs to {out}")
+    return 0
+
+
+def _kernel_status_line(slug: str) -> tuple[int, str]:
+    res = _kaggle(["kernels", "status", slug], capture=True)
+    lines = (res.stdout or res.stderr).strip().splitlines()
+    return res.returncode, (lines[-1] if lines else "unknown")
+
+
+def _wait_and_pull(
+    slug: str, poll_sec: int, initial_delay: int = 0, queue_warn_sec: int = 120
+) -> int:
+    if initial_delay > 0:
+        print(f"Waiting {initial_delay}s for Kaggle to queue {slug}...", flush=True)
+        time.sleep(initial_delay)
+    t0, queued_since, warned = time.monotonic(), None, False
+    while True:
+        _, line = _kernel_status_line(slug)
+        upper = line.upper()
+        print(f"[{int(time.monotonic() - t0):4d}s] {line}", flush=True)
+        if "COMPLETE" in upper:
+            code = _pull_outputs(slug)
+            _notify_desktop("DevDesk-AI Kaggle Eval", f"COMPLETE: {slug}")
+            return code
+        if "ERROR" in upper or "CANCEL" in upper:
+            _notify_desktop("DevDesk-AI Kaggle Eval", f"FAILED: {slug}")
+            return 1
+        if "QUEUED" in upper:
+            queued_since = queued_since or time.monotonic()
+            if not warned and time.monotonic() - queued_since >= queue_warn_sec:
+                print(f"[WARN] QUEUED > {queue_warn_sec}s. Check Active Events: "
+                      f"https://www.kaggle.com/code/{slug}", flush=True)
+                _notify_desktop("DevDesk-AI Kaggle Warning", f"QUEUED > {queue_warn_sec}s: {slug}")
+                warned = True
+        else:
+            queued_since = None
+        time.sleep(poll_sec)
+
+
 def cmd_push(args: argparse.Namespace) -> None:
     pairs = [p.strip() for p in args.pairs.split(",") if p.strip()]
     if not pairs or any(p not in VALID_PAIRS for p in pairs):
@@ -140,7 +209,16 @@ def cmd_push(args: argparse.Namespace) -> None:
     if args.dry_run:
         print(f"[dry-run] kaggle datasets create|version -p {ds_dir} ({user}/{args.dataset_slug})")
         print(f"[dry-run] kaggle kernels push -p {kn_dir} --accelerator {args.accelerator}")
+        if args.wait:
+            print(f"[dry-run] wait & auto-pull ({args.poll_sec}s, warn>{args.queue_warn_sec}s)")
         return
+    kn_slug = f"{user}/{args.kernel_slug}"
+    if not args.force:
+        rc, line = _kernel_status_line(kn_slug)
+        if rc == 0 and ("RUNNING" in line.upper() or "QUEUED" in line.upper()):
+            raise SystemExit(
+                f"Kernel {kn_slug} is already active ({line}). Use 'watch' or --force."
+            )
     slug = f"{user}/{args.dataset_slug}"
     exists = _kaggle(["datasets", "status", slug], capture=True).returncode == 0
     ds_args = (["datasets", "version", "-p", str(ds_dir), "-m", "Update eval bundle"]
@@ -152,36 +230,53 @@ def cmd_push(args: argparse.Namespace) -> None:
             break
         time.sleep(5)
     push = _kaggle(["kernels", "push", "-p", str(kn_dir), "--accelerator", args.accelerator])
-    raise SystemExit(push.returncode)
+    if push.returncode != 0 or not args.wait:
+        raise SystemExit(push.returncode)
+    raise SystemExit(
+        _wait_and_pull(kn_slug, args.poll_sec, initial_delay=15, queue_warn_sec=args.queue_warn_sec)
+    )
 
 
 def cmd_op(args: argparse.Namespace) -> None:
     slug = f"{_username(args.username)}/{args.kernel_slug}"
-    if args.cmd != "pull":
-        raise SystemExit(_kaggle(["kernels", args.cmd, slug]).returncode)
-    out = REPO_ROOT / "outputs" / "evals" / "kaggle_pull"
-    out.mkdir(parents=True, exist_ok=True)
-    if (res := _kaggle(["kernels", "output", slug, "-p", str(out), "-o"])).returncode != 0:
-        raise SystemExit(res.returncode)
-    cand = next((p for p in (out / "evals" / "summary_table.json", out / "summary_table.json")
-                 if p.exists()), None)
-    print(cand.read_text(encoding="utf-8") if cand else f"Downloaded outputs to {out}")
+    if args.cmd == "pull":
+        raise SystemExit(_pull_outputs(slug))
+    if args.cmd == "watch":
+        raise SystemExit(_wait_and_pull(slug, args.poll_sec, 0, args.queue_warn_sec))
+    if args.cmd == "ps":
+        for hdr, cmd in (
+            ("=== Kernel Status ===", ["kernels", "status", slug]),
+            (
+                "=== Recent Kernels ===",
+                ["kernels", "list", "--mine", "--sort-by", "dateRun", "--page-size", "5"],
+            ),
+            ("=== Weekly Quota ===", ["quota"]),
+        ):
+            print(hdr, flush=True)
+            _kaggle(cmd)
+        return
+    raise SystemExit(_kaggle(["kernels", args.cmd, slug]).returncode)
 
 
 def main() -> None:
     load_dotenv(REPO_ROOT / ".env")
     p = argparse.ArgumentParser(description="Automate Kaggle 2x T4 eval via Kaggle CLI.")
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("push", "status", "logs", "pull"):
+    for name in ("push", "status", "logs", "pull", "watch", "ps"):
         op = sub.add_parser(name, help=f"Run kaggle {name}.")
         op.add_argument("--kernel-slug", default="devdesk-ai-phase-1-eval")
         op.add_argument("--username", default=None)
+        if name in ("push", "watch"):
+            op.add_argument("--poll-sec", type=int, default=30)
+            op.add_argument("--queue-warn-sec", type=int, default=120)
         if name == "push":
             op.add_argument("--limit", type=int, default=None)
             op.add_argument("--pairs", default=",".join(VALID_PAIRS))
             op.add_argument("--dataset-slug", default="devdesk-eval-bundle")
             op.add_argument("--accelerator", default="NvidiaTeslaT4")
             op.add_argument("--dry-run", action="store_true")
+            op.add_argument("--wait", action="store_true")
+            op.add_argument("--force", action="store_true")
     args = p.parse_args()
     cmd_push(args) if args.cmd == "push" else cmd_op(args)
 
