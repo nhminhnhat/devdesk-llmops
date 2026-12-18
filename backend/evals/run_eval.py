@@ -43,7 +43,12 @@ def generate_predictions(
     """Run batched greedy generation on GPU (lazy-imports torch/transformers for CPU safety)."""
     import torch
     from peft import PeftModel
-    from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+    from transformers import (
+        AutoModelForCausalLM,
+        AutoTokenizer,
+        BitsAndBytesConfig,
+        PreTrainedModel,
+    )
 
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     # Left-padding is mandatory for batched causal generation so prompts align at generation start.
@@ -59,6 +64,9 @@ def generate_predictions(
             bnb_4bit_compute_dtype=torch.float16,
             bnb_4bit_use_double_quant=True,
         )
+    # Disable Transformers v5 Hub kernels to avoid multi-process sigstore TUF races on 2x T4.
+    if hasattr(PreTrainedModel, "set_use_kernels"):
+        model_kwargs["use_kernels"] = False
 
     model = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
     if adapter_id:
