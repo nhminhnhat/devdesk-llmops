@@ -26,6 +26,12 @@ BASE_MODEL_ID = "Qwen/Qwen3-4B-Instruct-2507"
 # Verified from tokenizer_config.json: eos='<|im_end|>', pad='<|endoftext|>', no {% generation %}.
 INSTRUCTION_PART = "<|im_start|>user\n"
 RESPONSE_PART = "<|im_start|>assistant\n"
+QWEN3_INSTRUCT_CHAT_TEMPLATE = (
+    "{%- for message in messages %}"
+    "{{- '<|im_start|>' + message['role'] + '\\n' + message['content'] + '<|im_end|>\\n' }}"
+    "{%- endfor %}"
+    "{%- if add_generation_prompt %}{{- '<|im_start|>assistant\\n' }}{%- endif %}"
+)
 LORA_TARGET_MODULES = (
     "q_proj",
     "k_proj",
@@ -117,6 +123,13 @@ def build_assistant_only_labels(
             return [ignore_index] * answer_start + list(input_ids[answer_start:])
 
     return [ignore_index] * len(input_ids)
+
+
+def assert_no_think_tag(texts: Collection[str]) -> None:
+    """Reject formatted chat rows containing `<think>` right after the assistant header."""
+    bad_prefix = f"{RESPONSE_PART}<think>"
+    if any(bad_prefix in text for text in texts):
+        raise ValueError("Detected unexpected '<think>' prefix after assistant header.")
 
 
 def _log_metrics_safely(
@@ -214,6 +227,9 @@ def run_training(cfg: TrainConfig) -> dict[str, Any]:
         dtype=dtype,
         load_in_4bit=hardware["load_in_4bit"],
     )
+    # Unsloth's mirror of Qwen3-4B-Instruct injects empty <think> blocks in chat_template.jinja;
+    # enforce clean ChatML so LoRA learns '{' at token 1 and matches vLLM guided_json.
+    tokenizer.chat_template = QWEN3_INSTRUCT_CHAT_TEMPLATE
     model = FastLanguageModel.get_peft_model(
         model,
         r=cfg.lora_r,
@@ -235,6 +251,8 @@ def run_training(cfg: TrainConfig) -> dict[str, Any]:
     # Convert JSON `messages` lists into flat ChatML strings across the whole dataset in batches.
     train_ds = train_ds.map(format_chat, batched=True)
     val_ds = val_ds.map(format_chat, batched=True)
+    assert_no_think_tag(train_ds["text"][:5])
+    assert_no_think_tag(val_ds["text"][:5])
     trainer = SFTTrainer(
         model=model,
         processing_class=tokenizer,

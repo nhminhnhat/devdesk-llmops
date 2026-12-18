@@ -11,8 +11,11 @@ import pytest
 
 from training.train_peft import (
     IGNORE_INDEX,
+    QWEN3_INSTRUCT_CHAT_TEMPLATE,
+    RESPONSE_PART,
     TrainConfig,
     _log_metrics_safely,
+    assert_no_think_tag,
     build_assistant_only_labels,
     build_sft_config_kwargs,
     resolve_hardware_settings,
@@ -135,3 +138,12 @@ def test_build_sft_config_kwargs_handles_transformers_v4_and_v5(tmp_path: Path) 
     v5_kwargs = build_sft_config_kwargs(cfg, hw, out_dir, {"warmup_steps"})
     assert v5_kwargs["warmup_steps"] == 0.05
     assert "warmup_ratio" not in v5_kwargs
+
+
+def test_chat_template_and_think_tag_guard() -> None:
+    """Clean ChatML template has no <think> tags and guard catches injected <think> prefixes."""
+    assert "<think>" not in QWEN3_INSTRUCT_CHAT_TEMPLATE
+    assert_no_think_tag([f'{RESPONSE_PART}{{"sql":"SELECT 1;"}}<|im_end|>\n'])
+    with pytest.raises(ValueError, match="think"):
+        bad = f'{RESPONSE_PART}<think>\n\n</think>\n\n{{"sql":"SELECT 1;"}}<|im_end|>\n'
+        assert_no_think_tag([bad])

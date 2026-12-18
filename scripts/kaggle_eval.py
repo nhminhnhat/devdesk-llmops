@@ -174,7 +174,7 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in ("push", "status", "logs", "pull"):
         op = sub.add_parser(name, help=f"Run kaggle {name}.")
-        op.add_argument("--kernel-slug", default="devdesk-phase1-eval")
+        op.add_argument("--kernel-slug", default="devdesk-ai-phase-1-eval")
         op.add_argument("--username", default=None)
         if name == "push":
             op.add_argument("--limit", type=int, default=None)
