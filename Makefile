@@ -1,4 +1,4 @@
-.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm
+.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm
 .DEFAULT_GOAL := help
 
 SKILL ?= sql
@@ -8,6 +8,8 @@ HF_REPO ?=
 VLLM_GPU ?= a10g
 PREFIX_CACHING ?= 1
 VLLM_URL ?=
+SCENARIO ?= sweep
+BENCH_OUT ?=
 GPU_FLAG := $(if $(GPU),--gpu $(GPU),)
 HF_REPO_FLAG := $(if $(HF_REPO),--hf-repo-id $(HF_REPO),)
 REPO_ROOT := $(CURDIR)
@@ -17,7 +19,7 @@ help: ## Show available Phase 1 & Phase 2 dev/debug targets
 
 check: ## Run ruff lint, pytest, and CWD=/tmp auto-import gate ($0)
 	@echo "[1/3] Ruff lint..."
-	uv run ruff check backend/ training/ modal_serving/ tests/ scripts/
+	uv run ruff check backend/ training/ modal_serving/ benchmarks/ tests/ scripts/
 	@echo "[2/3] Pytest..."
 	uv run pytest -q
 	@echo "[3/3] CWD=/tmp auto-import check..."
@@ -70,3 +72,12 @@ serve-vllm: check ## Launch ephemeral Modal vLLM server (VLLM_GPU=a10g|t4|a100, 
 smoke-vllm: ## Smoke-test live vLLM /v1/models, guided_json LoRAs, and /metrics (VLLM_URL=https://...)
 	@test -n "$(VLLM_URL)" || (echo "Usage: make smoke-vllm VLLM_URL=https://...modal.run" && exit 1)
 	uv run python scripts/smoke_vllm.py --base-url "$(VLLM_URL)"
+
+bench-vllm: ## Run streaming TTFT/TPOT/cost benchmark (VLLM_URL=... VLLM_GPU=a10g|t4 SCENARIO=prefix|sweep PREFIX_CACHING=1|0)
+	@test -n "$(VLLM_URL)" || (echo "Usage: make bench-vllm VLLM_URL=https://...modal.run VLLM_GPU=a10g SCENARIO=prefix|sweep" && exit 1)
+	uv run python benchmarks/benchmark_serving.py \
+		--base-url "$(VLLM_URL)" \
+		--gpu-profile "$(VLLM_GPU)" \
+		--scenario "$(SCENARIO)" \
+		--prefix-caching "$(if $(filter 0,$(PREFIX_CACHING)),off,on)" \
+		--output "$(if $(BENCH_OUT),$(BENCH_OUT),benchmarks/results/$(VLLM_GPU)_$(SCENARIO)_pc$(PREFIX_CACHING).json)"
