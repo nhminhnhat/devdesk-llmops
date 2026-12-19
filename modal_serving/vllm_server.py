@@ -96,6 +96,7 @@ if modal is not None:
         valid = ", ".join(sorted(GPU_PROFILES))
         raise ValueError(f"Invalid DEVDESK_VLLM_GPU='{ACTIVE_GPU_KEY}'. Choose from: {valid}")
     ACTIVE_PREFIX_CACHING = os.environ.get("DEVDESK_PREFIX_CACHING", "1") != "0"
+    ACTIVE_SCALEDOWN_SEC = int(os.environ.get("DEVDESK_SCALEDOWN_SEC", "60"))
 
     app = modal.App(APP_NAME)
     hf_cache_vol = modal.Volume.from_name("devdesk-hf-cache", create_if_missing=True)
@@ -122,7 +123,11 @@ if modal is not None:
     @app.function(
         image=vllm_image,
         gpu=GPU_PROFILES[ACTIVE_GPU_KEY].modal_gpu,
-        scaledown_window=180,
+        env={
+            "DEVDESK_VLLM_GPU": ACTIVE_GPU_KEY,
+            "DEVDESK_PREFIX_CACHING": "1" if ACTIVE_PREFIX_CACHING else "0",
+        },
+        scaledown_window=ACTIVE_SCALEDOWN_SEC,
         timeout=1800,
         secrets=[modal.Secret.from_name("devdesk-secrets")],
         volumes={HF_CACHE_DIR: hf_cache_vol, VLLM_CACHE_DIR: vllm_cache_vol},
