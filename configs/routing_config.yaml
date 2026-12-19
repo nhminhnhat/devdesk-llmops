@@ -1,0 +1,55 @@
+version: "v1.0"
+prompt_config_file: "configs/prompts.yaml"
+default_provider: "modal_vllm"
+
+providers:
+  modal_vllm:
+    type: "openai_compatible"
+    base_url_env: "MODAL_VLLM_BASE_URL"
+    default_base_url: "http://127.0.0.1:8000/v1"
+    api_key_env: "VLLM_API_KEY"
+    default_api_key: "EMPTY"
+    supports_guided_json: true
+    model_override: null
+    timeout_sec: 60.0
+
+  ollama_local:
+    type: "openai_compatible"
+    base_url_env: "OLLAMA_BASE_URL"
+    default_base_url: "http://127.0.0.1:11434/v1"
+    api_key_env: "OLLAMA_API_KEY"
+    default_api_key: "ollama"
+    supports_guided_json: false
+    model_override: "qwen3:1.7b"
+    timeout_sec: 60.0
+
+router:
+  provider: "modal_vllm"
+  model: "qwen3-4b-base"
+  temperature: 0.0
+  max_tokens: 32
+  default_route: "python_code"
+  system_prompt: >
+    Classify the developer request into exactly one route:
+    `sql_copilot` for database schemas, SQL queries, tables, joins, or aggregations;
+    `python_code` for Python functions, algorithms, scripts, or debugging.
+    Return strict JSON matching {"route": "sql_copilot" | "python_code"}.
+
+routes:
+  sql_copilot:
+    provider: "modal_vllm"
+    model: "sql-copilot-lora"
+    prompt_skill: "sql_copilot"
+    response_schema: "SQLResponse"
+    temperature: 0.0
+    max_tokens: 512
+    description: "SQL query generation grounded in a provided database schema."
+
+  python_code:
+    provider: "modal_vllm"
+    model: "python-code-lora"
+    prompt_skill: "python_code"
+    response_schema: "PythonResponse"
+    temperature: 0.0
+    max_tokens: 768
+    description: "Self-contained Python 3.12 function generation."
