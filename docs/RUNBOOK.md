@@ -135,7 +135,44 @@ For rapid local iteration and pre-flight debugging without typing individual com
 |---|---|---|
 | `make check` | Local `ruff` lint + `pytest` + `CWD=/tmp` auto-import check | `$0.00` |
 | `make types` | Static type & signature check (`uvx pyright backend/ training/`) | `$0.00` |
+| `make data [MODE=smoke\|full]` | Build processed train/val/test JSONL datasets | `$0.00` |
 | `make preflight [SKILL=sql] [MODE=smoke]` | Local gate + Modal CPU container check | `~$0.0003` |
 | `make dry [SKILL=sql] [MODE=smoke] [GPU=...]` | Local gate + Modal Cost Guard `--dry-run` | `$0.00` |
 | `make smoke [SKILL=sql] [GPU=...]` | Local gate + preflight + Modal smoke (YAML default: `a10g`) | `~$0.03` |
 | `make full [SKILL=sql] [GPU=...]` | Local gate + preflight + Modal full (YAML default: `a100`) | `~$0.25` |
+| `make eval-smoke` | Local gate + Kaggle `2x T4` 10-sample LoRA smoke | `$0.00` |
+| `make eval-full` | Local gate + Kaggle `2x T4` full 300-sample eval (Table 1) | `$0.00` |
+| `make eval-watch` | Watch active Kaggle kernel with live spinner + auto-pull | `$0.00` |
+| `make eval-ps` | Show Kaggle kernel status, recent runs, and weekly GPU quota | `$0.00` |
+| `make eval-logs` | Print clean `stderr` traceback lines from Kaggle logs via `jq` | `$0.00` |
+| `make eval-report` | Recompute Table 1 JSON report + forensics and log to MLflow | `$0.00` |
+| `make mlflow` | Launch Local MLflow UI (`http://127.0.0.1:5000`) | `$0.00` |
+
+### 8. Phase 1 Offline Quality Gate Results (Table 1)
+
+Evaluate Base (`Qwen3-4B-Instruct-2507`), `Qwen2.5-Coder-7B-Instruct` (4-bit NF4), and both Fine-tuned LoRAs (`v2` non-thinking ChatML) across `n = 300` holdout samples per skill on Kaggle `2x T4`, then generate the compact evidence JSON, log to Local MLflow, and inspect [notebooks/model_eval_results.ipynb](../notebooks/model_eval_results.ipynb):
+
+```bash
+make eval-full
+make eval-report
+make mlflow
+```
+
+#### Table 1A — SQL Copilot (`gretelai`, `n = 300` All / `235` Populated)
+
+| Model | Strict JSON% | Exec OK% | **EX% (All 300)** | **EX% (Populated 235)** | Avg Output Tokens |
+|---|---:|---:|---:|---:|---:|
+| `Qwen3-4B-Instruct` (Base FP16) | `100.00%` | `98.33%` | `73.00%` | `69.79%` | `49.73` |
+| `Qwen2.5-Coder-7B-Instruct` (4-bit NF4) | `99.67%` | `96.33%` | `70.33%` | `65.96%` | `55.30` |
+| **`Qwen3-4B + LoRA`** (`dc76e05`) | `99.67%` | `95.00%` | **`74.00%`** | **`71.49%`** | **`47.95`** |
+
+#### Table 1B — Python Code (`MBPP+`, `n = 300`, Strict API vs. Relaxed Code-Only)
+
+| Model | Strict JSON% | Strict MBPP Base | **Strict MBPP+** | Relaxed Base | Relaxed MBPP+ | Avg Output Tokens |
+|---|---:|---:|---:|---:|---:|---:|
+| `Qwen3-4B-Instruct` (Base FP16) | `21.67%` | `17.33%` | `15.33%` | `64.00%` | `54.00%` | `112.34` |
+| `Qwen2.5-Coder-7B-Instruct` (4-bit NF4) | `0.00%` | `0.00%` | `0.00%` | `34.67%` | `29.33%` | `98.04` |
+| **`Qwen3-4B + LoRA`** (`9672f44`) | **`99.67%`** | **`71.67%`** | **`62.00%`** | **`71.67%`** | **`62.67%`** | `195.51` |
+
+- **Evidence artifacts:** [`notebooks/model_eval_results.ipynb`](../notebooks/model_eval_results.ipynb), [`scripts/report_eval.py`](../scripts/report_eval.py), and [`docs/results/phase1_eval_report.json`](./results/phase1_eval_report.json).
+- **Key Takeaways:** Zero-shot `Qwen2.5-Coder-7B` wrapped `300/300` Python outputs in markdown fences (and leaked plain `summary:` lines inside code blocks on `167/300` samples); LoRA lifted Strict JSON from `21.67% -> 99.67%`, improved `Strict MBPP+` by `4.04x` (`+8.00 pp` over `Base Relaxed`), and achieved the highest SQL `EX%` with the fewest output tokens (`47.95`). Phase 2/3 adds `vLLM guided_json` (`xgrammar`) to close the remaining `0.33%` JSON syntax gap.

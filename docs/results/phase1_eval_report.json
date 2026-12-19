@@ -1,0 +1,194 @@
+{
+  "sql_results": [
+    {
+      "total": 300,
+      "json_compliance_pct": 100.0,
+      "sqlite_exec_ok_pct": 98.33,
+      "sqlite_ex_pct": 73.0,
+      "avg_output_chars": 181.14,
+      "avg_output_tokens": 49.73,
+      "error_breakdown": {
+        "wrong_result": 76,
+        "sqlite_error": 5
+      },
+      "populated_samples": 235,
+      "sqlite_ex_populated_only_pct": 69.79,
+      "skill": "sql",
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "adapter_id": null,
+      "adapter_revision": null,
+      "load_in_4bit": false,
+      "data_path": "data/processed/sql/sql_gretelai_test.jsonl",
+      "max_new_tokens": 512,
+      "evaluated_at_utc": "2026-12-18T11:10:11.049079+00:00"
+    },
+    {
+      "total": 300,
+      "json_compliance_pct": 99.67,
+      "sqlite_exec_ok_pct": 96.33,
+      "sqlite_ex_pct": 70.33,
+      "avg_output_chars": 191.81,
+      "avg_output_tokens": 55.3,
+      "error_breakdown": {
+        "wrong_result": 78,
+        "sqlite_error": 10,
+        "invalid_json": 1
+      },
+      "populated_samples": 235,
+      "sqlite_ex_populated_only_pct": 65.96,
+      "skill": "sql",
+      "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+      "adapter_id": null,
+      "adapter_revision": null,
+      "load_in_4bit": true,
+      "data_path": "data/processed/sql/sql_gretelai_test.jsonl",
+      "max_new_tokens": 512,
+      "evaluated_at_utc": "2026-12-18T11:40:16.102237+00:00"
+    },
+    {
+      "total": 300,
+      "json_compliance_pct": 99.67,
+      "sqlite_exec_ok_pct": 95.0,
+      "sqlite_ex_pct": 74.0,
+      "avg_output_chars": 183.06,
+      "avg_output_tokens": 47.95,
+      "error_breakdown": {
+        "wrong_result": 63,
+        "sqlite_error": 14,
+        "invalid_json": 1
+      },
+      "populated_samples": 235,
+      "sqlite_ex_populated_only_pct": 71.49,
+      "skill": "sql",
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "adapter_id": "Nhat42/devdesk-sql-copilot-lora",
+      "adapter_revision": "dc76e056e66c97b21eaafb1472303c4752d244cc",
+      "load_in_4bit": false,
+      "data_path": "data/processed/sql/sql_gretelai_test.jsonl",
+      "max_new_tokens": 512,
+      "evaluated_at_utc": "2026-12-18T11:21:51.625299+00:00"
+    }
+  ],
+  "python_results": [
+    {
+      "total": 300,
+      "json_compliance_pct": 21.67,
+      "mbpp_base_pass1_pct": 17.33,
+      "mbpp_plus_pass1_pct": 15.33,
+      "avg_output_chars": 417.86,
+      "avg_output_tokens": 112.34,
+      "error_breakdown": {
+        "invalid_json": 235,
+        "assertion_error": 14,
+        "runtime_error": 4,
+        "timeout": 1
+      },
+      "skill": "python",
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "adapter_id": null,
+      "adapter_revision": null,
+      "load_in_4bit": false,
+      "data_path": "data/processed/python/py_mbppplus_test.jsonl",
+      "max_new_tokens": 512,
+      "evaluated_at_utc": "2026-12-18T11:17:17.187169+00:00",
+      "relaxed_mbpp_base_pass1_pct": 64.0,
+      "relaxed_mbpp_plus_pass1_pct": 54.0,
+      "relaxed_error_breakdown": {
+        "assertion_error": 51,
+        "runtime_error": 19,
+        "invalid_json": 65,
+        "timeout": 3
+      },
+      "forensics": {
+        "total": 300,
+        "starts_brace": 129,
+        "starts_python_fence": 171,
+        "embedded_summary_in_fence": 0,
+        "double_escaped_newline": 64
+      }
+    },
+    {
+      "total": 300,
+      "json_compliance_pct": 0.0,
+      "mbpp_base_pass1_pct": 0.0,
+      "mbpp_plus_pass1_pct": 0.0,
+      "avg_output_chars": 377.52,
+      "avg_output_tokens": 98.04,
+      "error_breakdown": {
+        "invalid_json": 300
+      },
+      "skill": "python",
+      "model_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+      "adapter_id": null,
+      "adapter_revision": null,
+      "load_in_4bit": true,
+      "data_path": "data/processed/python/py_mbppplus_test.jsonl",
+      "max_new_tokens": 512,
+      "evaluated_at_utc": "2026-12-18T11:47:26.233727+00:00",
+      "relaxed_mbpp_base_pass1_pct": 34.67,
+      "relaxed_mbpp_plus_pass1_pct": 29.33,
+      "relaxed_error_breakdown": {
+        "assertion_error": 34,
+        "invalid_json": 167,
+        "runtime_error": 11
+      },
+      "forensics": {
+        "total": 300,
+        "starts_brace": 0,
+        "starts_python_fence": 300,
+        "embedded_summary_in_fence": 167,
+        "double_escaped_newline": 0
+      }
+    },
+    {
+      "total": 300,
+      "json_compliance_pct": 99.67,
+      "mbpp_base_pass1_pct": 71.67,
+      "mbpp_plus_pass1_pct": 62.0,
+      "avg_output_chars": 722.09,
+      "avg_output_tokens": 195.51,
+      "error_breakdown": {
+        "assertion_error": 73,
+        "runtime_error": 36,
+        "invalid_json": 1,
+        "timeout": 4
+      },
+      "skill": "python",
+      "model_id": "Qwen/Qwen3-4B-Instruct-2507",
+      "adapter_id": "Nhat42/devdesk-python-code-lora",
+      "adapter_revision": "9672f4437c6609ead43a575a6122c481d43de48f",
+      "load_in_4bit": false,
+      "data_path": "data/processed/python/py_mbppplus_test.jsonl",
+      "max_new_tokens": 512,
+      "evaluated_at_utc": "2026-12-18T11:31:24.012312+00:00",
+      "relaxed_mbpp_base_pass1_pct": 71.67,
+      "relaxed_mbpp_plus_pass1_pct": 62.67,
+      "relaxed_error_breakdown": {
+        "assertion_error": 73,
+        "runtime_error": 36,
+        "invalid_json": 1,
+        "timeout": 2
+      },
+      "forensics": {
+        "total": 300,
+        "starts_brace": 300,
+        "starts_python_fence": 0,
+        "embedded_summary_in_fence": 0,
+        "double_escaped_newline": 1
+      }
+    }
+  ],
+  "evidence_samples": {
+    "same_task_comparison": {
+      "task_id": 429,
+      "python_coder7b_raw": "```python\ndef and_tuples(tup1, tup2):\n    return tuple(a & b for a, b in zip(tup1, tup2))\n\nsummary: This function takes two tuples as input and returns a new tuple containing the bitwise AND of each pair of corresponding elements.\n```",
+      "python_base_raw": "{\"code\": \"def and_tuples(tuple1, tuple2):\\n    return tuple(a & b for a, b in zip(tuple1, tuple2))\", \"summary\": \"Computes the elementwise bitwise AND of two tuples and returns the result as a new tuple.\"}",
+      "python_lora_raw": "{\"code\":\"def and_tuples(tuple1, tuple2):\\n    \\\"\\\"\\\"\\n    Extracts elementwise and tuples from the given two tuples.\\n    \\n    Parameters:\\n    tuple1 (tuple): The first input tuple.\\n    tuple2 (tuple): The second input tuple.\\n    \\n    Returns:\\n    tuple: A tuple containing the elementwise AND results of the input tuples.\\n    \\\"\\\"\\\"\\n    return tuple(a"
+    },
+    "double_escape_example": {
+      "task_id": 232,
+      "python_base_raw": "{\"code\": \"from typing import List, Set\\\\n\\\\ndef larg_nnum(lst: List[int], n: int) -> List[int]:\\\\n    if n <= 0:\\\\n        return []\\\\n    sorted_lst = sorted(lst, reverse=True)\\\\n    return sorted_lst[:n]\", \"summary\": \"Returns a list of the n largest integers from the input list, in descending order.\"}",
+      "error_detail": "1 validation error for PythonResponse\ncode\n  Value error, Invalid Python syntax: unexpected character after line continuation character (line 1) [type=value_error, input_value='from typing import List"
+    }
+  }
+}

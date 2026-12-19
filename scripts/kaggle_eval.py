@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import time
 from datetime import datetime
@@ -182,34 +183,68 @@ def _kernel_status_line(slug: str) -> tuple[int, str]:
     return res.returncode, (lines[-1] if lines else "unknown")
 
 
+def _sleep_with_spinner(wait_sec: int, t0: float, line: str, is_tty: bool) -> None:
+    """Sleep `wait_sec` seconds while ticking a 1-line tqdm-style spinner on TTY."""
+    if not is_tty:
+        time.sleep(wait_sec)
+        return
+    frames = "|/-\\"
+    for step in range(wait_sec):
+        mm, ss = divmod(int(time.monotonic() - t0), 60)
+        print(f"\r{frames[step % 4]} [{mm:02d}:{ss:02d}] {line}\x1b[K", end="", flush=True)
+        time.sleep(1)
+
+
 def _wait_and_pull(
     slug: str, poll_sec: int, initial_delay: int = 0, queue_warn_sec: int = 120
 ) -> int:
     if initial_delay > 0:
         print(f"Waiting {initial_delay}s for Kaggle to queue {slug}...", flush=True)
         time.sleep(initial_delay)
-    t0, queued_since, warned = time.monotonic(), None, False
+    t0, queued_since, running_since, warned, prev = time.monotonic(), None, None, False, None
+    is_tty = sys.stdout.isatty()
     while True:
         _, line = _kernel_status_line(slug)
         upper = line.upper()
-        print(f"[{int(time.monotonic() - t0):4d}s] {line}", flush=True)
+        mm, ss = divmod(int(time.monotonic() - t0), 60)
+        if is_tty:
+            print(f"\r| [{mm:02d}:{ss:02d}] {line}\x1b[K", end="", flush=True)
+        elif line != prev:
+            print(f"[{mm:02d}:{ss:02d}] {line}", flush=True)
+            prev = line
         if "COMPLETE" in upper:
+            if is_tty:
+                print()
             code = _pull_outputs(slug)
             _notify_desktop("DevDesk-AI Kaggle Eval", f"COMPLETE: {slug}")
             return code
         if "ERROR" in upper or "CANCEL" in upper:
+            if is_tty:
+                print()
             _notify_desktop("DevDesk-AI Kaggle Eval", f"FAILED: {slug}")
             return 1
         if "QUEUED" in upper:
             queued_since = queued_since or time.monotonic()
             if not warned and time.monotonic() - queued_since >= queue_warn_sec:
-                print(f"[WARN] QUEUED > {queue_warn_sec}s. Check Active Events: "
-                      f"https://www.kaggle.com/code/{slug}", flush=True)
+                if is_tty:
+                    print()
+                print(
+                    f"[WARN] QUEUED > {queue_warn_sec}s. Check Active Events: "
+                    f"https://www.kaggle.com/code/{slug}",
+                    flush=True,
+                )
                 _notify_desktop("DevDesk-AI Kaggle Warning", f"QUEUED > {queue_warn_sec}s: {slug}")
                 warned = True
         else:
             queued_since = None
-        time.sleep(poll_sec)
+        running_since = (running_since or time.monotonic()) if "RUNNING" in upper else None
+        # Poll often during queue/startup, then relax to >=60s once RUNNING stabilizes.
+        wait_sec = (
+            max(poll_sec * 3, 60)
+            if running_since and time.monotonic() - running_since >= 60
+            else max(1, poll_sec)
+        )
+        _sleep_with_spinner(wait_sec, t0, line, is_tty)
 
 
 def cmd_push(args: argparse.Namespace) -> None:
