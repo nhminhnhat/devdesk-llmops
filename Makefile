@@ -1,16 +1,19 @@
-.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow
+.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm
 .DEFAULT_GOAL := help
 
 SKILL ?= sql
 MODE ?= smoke
 GPU ?=
 HF_REPO ?=
+VLLM_GPU ?= a10g
+PREFIX_CACHING ?= 1
+VLLM_URL ?=
 GPU_FLAG := $(if $(GPU),--gpu $(GPU),)
 HF_REPO_FLAG := $(if $(HF_REPO),--hf-repo-id $(HF_REPO),)
 REPO_ROOT := $(CURDIR)
 
-help: ## Show available Phase 1 dev/debug targets
-	@awk 'BEGIN {FS = ":.*## "; print "Usage: make <target> [SKILL=sql|python] [GPU=a100|a10g|t4] [HF_REPO=user/repo]\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+help: ## Show available Phase 1 & Phase 2 dev/debug targets
+	@awk 'BEGIN {FS = ":.*## "; print "Usage: make <target> [SKILL=sql|python] [GPU=a100|a10g|t4] [HF_REPO=user/repo] [VLLM_GPU=a10g|t4|a100] [VLLM_URL=https://...]\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 check: ## Run ruff lint, pytest, and CWD=/tmp auto-import gate ($0)
 	@echo "[1/3] Ruff lint..."
@@ -60,3 +63,10 @@ eval-report: ## Recompute Table 1 JSON report + Python forensics and log to MLfl
 
 mlflow: ## Launch Local MLflow UI on http://127.0.0.1:5000 ($0)
 	uv run mlflow ui
+
+serve-vllm: check ## Launch ephemeral Modal vLLM server (VLLM_GPU=a10g|t4|a100, PREFIX_CACHING=1|0)
+	DEVDESK_VLLM_GPU=$(VLLM_GPU) DEVDESK_PREFIX_CACHING=$(PREFIX_CACHING) modal serve modal_serving/vllm_server.py
+
+smoke-vllm: ## Smoke-test live vLLM /v1/models, guided_json LoRAs, and /metrics (VLLM_URL=https://...)
+	@test -n "$(VLLM_URL)" || (echo "Usage: make smoke-vllm VLLM_URL=https://...modal.run" && exit 1)
+	uv run python scripts/smoke_vllm.py --base-url "$(VLLM_URL)"
