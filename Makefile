@@ -1,4 +1,4 @@
-.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm
+.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm serve-gateway
 .DEFAULT_GOAL := help
 
 SKILL ?= sql
@@ -81,3 +81,6 @@ bench-vllm: ## Run streaming TTFT/TPOT/cost benchmark (VLLM_URL=... VLLM_GPU=a10
 		--scenario "$(SCENARIO)" \
 		--prefix-caching "$(if $(filter 0,$(PREFIX_CACHING)),off,on)" \
 		--output "$(if $(BENCH_OUT),$(BENCH_OUT),benchmarks/results/$(VLLM_GPU)_$(SCENARIO)_pc$(PREFIX_CACHING).json)"
+
+serve-gateway: ## Run local async FastAPI Gateway on http://127.0.0.1:8080
+	uv run uvicorn backend.main:app --host 0.0.0.0 --port 8080 --reload
