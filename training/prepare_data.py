@@ -31,7 +31,8 @@ from datasets import load_dataset
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
-from backend.models.contracts import WRITE_SQL_PATTERN, PythonResponse, SQLResponse
+from backend.core.guardrails import WRITE_SQL_PATTERN
+from backend.models.contracts import PythonResponse, SQLResponse
 
 DEFAULT_PROMPTS_PATH = Path("configs/prompts.yaml")
 

@@ -1,15 +1,8 @@
 import ast
-import re
 
 # Use stdlib ast.parse() for static syntax checks (< 0.1ms) instead of exec()
 # so untrusted generated Python never runs inside the API or data pipeline.
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
-# TODO(phase3): migrate SQL write/multi-statement rules into backend/core/guardrails.py
-WRITE_SQL_PATTERN = re.compile(
-    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|REPLACE|ATTACH|DETACH|PRAGMA|VACUUM)\b",
-    re.IGNORECASE,
-)
 
 
 class SQLResponse(BaseModel):
@@ -49,9 +42,15 @@ class SQLResponse(BaseModel):
     def validate_read_only_consistency(self) -> "SQLResponse":
         """Reject self-contradictory SQL marked read-only when it writes or chains statements."""
         if self.is_read_only:
-            if WRITE_SQL_PATTERN.search(self.sql):
+            # Lazy import avoids top-level circular dependency with backend.core.guardrails.
+            from backend.core.guardrails import (
+                find_forbidden_sql_keyword,
+                split_sql_statements,
+            )
+
+            if find_forbidden_sql_keyword(self.sql) is not None:
                 raise ValueError("SQL marked as is_read_only=True contains write/DDL keywords.")
-            if ";" in self.sql.rstrip(";").strip():
+            if len(split_sql_statements(self.sql)) != 1:
                 raise ValueError("SQL marked as is_read_only=True must be a single statement.")
         return self
 
