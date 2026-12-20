@@ -67,6 +67,8 @@ def build_structured_output_kwargs(
     if provider.supports_guided_json:
         return {"extra_body": {"guided_json": schema}}
     return {
+        # Disable Qwen3 <think> blocks on local Ollama so JSON fits max_tokens cleanly.
+        "extra_body": {"reasoning_effort": "none"},
         "response_format": {
             "type": "json_schema",
             "json_schema": {
@@ -74,7 +76,7 @@ def build_structured_output_kwargs(
                 "schema": schema,
                 "strict": True,
             },
-        }
+        },
     }
 
 

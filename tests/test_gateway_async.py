@@ -179,6 +179,7 @@ def test_structured_output_kwargs_and_content_extraction() -> None:
     ollama_kw = build_structured_output_kwargs(cfg.providers["ollama_local"], RouteDecision)
 
     assert "extra_body" in vllm_kw and "guided_json" in vllm_kw["extra_body"]
+    assert ollama_kw["extra_body"] == {"reasoning_effort": "none"}
     assert "response_format" in ollama_kw
     assert ollama_kw["response_format"]["type"] == "json_schema"
     assert ollama_kw["response_format"]["json_schema"]["strict"] is True

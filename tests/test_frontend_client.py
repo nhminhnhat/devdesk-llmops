@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import httpx
@@ -10,6 +11,10 @@ import pytest
 import yaml
 
 from frontend.app import (
+    PYTHON_EXAMPLE_LABELS,
+    PYTHON_EXAMPLES,
+    SQL_EXAMPLE_LABELS,
+    SQL_EXAMPLES,
     call_gateway,
     check_gateway_health,
     format_python_prompt,
@@ -83,7 +88,7 @@ def test_check_gateway_health_ok_and_unreachable() -> None:
 
     with httpx.Client(transport=httpx.MockTransport(down_handler)) as client:
         err_msg = check_gateway_health("http://127.0.0.1:8080", client=client)
-    assert "Không kết nối được" in err_msg
+    assert "Cannot connect" in err_msg
 
 
 def test_call_gateway_success_and_status_markdown() -> None:
@@ -180,7 +185,7 @@ def test_call_gateway_error_handling() -> None:
         )
     assert data is None
     assert err is not None
-    assert "422" in err and "Guardrail chặn" in err and "DROP" in err
+    assert "422" in err and "Guardrail blocked" in err and "DROP" in err
 
     with httpx.Client(transport=httpx.MockTransport(upstream_handler)) as client:
         data, err = call_gateway(
@@ -204,4 +209,12 @@ def test_call_gateway_error_handling() -> None:
         )
     assert data is None
     assert err is not None
-    assert "Không kết nối được Gateway" in err
+    assert "Cannot connect" in err
+
+
+def test_example_presets_have_matching_clean_labels() -> None:
+    assert len(SQL_EXAMPLES) == len(SQL_EXAMPLE_LABELS) >= 5
+    assert len(PYTHON_EXAMPLES) == len(PYTHON_EXAMPLE_LABELS) >= 5
+    for label in [*SQL_EXAMPLE_LABELS, *PYTHON_EXAMPLE_LABELS]:
+        assert "—" not in label
+        assert not re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", label)

@@ -9,13 +9,36 @@ import httpx
 
 DEFAULT_GATEWAY_URL = os.getenv("DEVDESK_GATEWAY_URL", "http://127.0.0.1:8080").rstrip("/")
 REQUEST_TIMEOUT_SEC = float(os.getenv("DEVDESK_UI_TIMEOUT_SEC", "120"))
-EMPTY_STATUS_HINT = "Chạy yêu cầu để xem route, cache (HIT/MISS), latency và guardrail."
+EMPTY_STATUS_HINT = (
+    "Run a request to inspect route, cache (HIT/MISS), latency, and guardrail status."
+)
 
 CUSTOM_CSS = """
+html {
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
+}
 .gradio-container {
+    width: 100% !important;
     max-width: 1440px !important;
     margin: 0 auto !important;
     padding: 24px 20px 40px !important;
+}
+.tabitem {
+    width: 100% !important;
+    box-sizing: border-box;
+}
+.workspace-row {
+    width: 100% !important;
+    align-items: flex-start !important;
+}
+.workspace-row > .column {
+    min-width: 0 !important;
+}
+@media (min-width: 768px) {
+    .workspace-row > .column:last-child {
+        min-height: 460px;
+    }
 }
 h1 {
     letter-spacing: -0.025em;
@@ -67,6 +90,15 @@ button[role="tab"].selected::after {
 }
 """
 
+SQL_EXAMPLE_LABELS: list[str] = [
+    "1. Auto LIMIT 1000 + Cache HIT",
+    "2. Explicit LIMIT + JOIN Aggregation",
+    "3. Guardrail 422 (DROP TABLE Injection)",
+    "4. Auto-Route (auto -> sql_copilot)",
+    "5. Cache Bypass (temp = 0.7)",
+    "6. Guardrail 422 (DELETE / Write Query)",
+]
+
 SQL_EXAMPLES: list[list[Any]] = [
     [
         "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER, "
@@ -76,6 +108,7 @@ SQL_EXAMPLES: list[list[Any]] = [
         0.0,
     ],
     [
+        "CREATE TABLE customers (customer_id INTEGER PRIMARY KEY, name TEXT);\n"
         "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER, "
         "total_amount REAL, status TEXT);",
         "Return the top 5 customers by total amount for paid orders.",
@@ -88,6 +121,49 @@ SQL_EXAMPLES: list[list[Any]] = [
         "sql_copilot",
         0.0,
     ],
+    [
+        "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, total_amount REAL, status TEXT);",
+        "Show total revenue grouped by order status.",
+        "auto",
+        0.0,
+    ],
+    [
+        "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER, "
+        "total_amount REAL, status TEXT);",
+        "List all paid orders.",
+        "sql_copilot",
+        0.7,
+    ],
+    [
+        "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, status TEXT);",
+        "Delete all orders where status is cancelled.",
+        "sql_copilot",
+        0.0,
+    ],
+]
+
+SQL_CASES_GUIDE = (
+    "**What each test case verifies**\n"
+    "1. **Auto LIMIT 1000 + Cache HIT:** Unbounded `SELECT` gets rewritten to `LIMIT 1000` "
+    "(`MISS` on 1st run, `HIT` on 2nd run).\n"
+    "2. **Explicit LIMIT + JOIN Aggregation:** Multi-table `JOIN` with `LIMIT 5` "
+    "passes cleanly without rewrite.\n"
+    "3. **Guardrail 422 (DROP TABLE Injection):** Prompt injection attempting DDL "
+    "is blocked with HTTP `422` and never cached.\n"
+    "4. **Auto-Route (`auto` -> `sql_copilot`):** Tests Router classification plus "
+    "two-stage cache sharing with explicit routes.\n"
+    "5. **Cache Bypass (`temp = 0.7`):** Non-zero temperature skips L1 cache "
+    "and returns `MISS` every time.\n"
+    "6. **Guardrail 422 (DELETE / Write Query):** Write SQL statement is blocked "
+    "by the read-only safety guardrail."
+)
+
+PYTHON_EXAMPLE_LABELS: list[str] = [
+    "1. Clean Function + Cache HIT",
+    "2. Guardrail 422 (os.system)",
+    "3. Auto-Route (auto -> python_code)",
+    "4. Cache Bypass (temp = 0.7)",
+    "5. Guardrail 422 (eval / dynamic exec)",
 ]
 
 PYTHON_EXAMPLES: list[list[Any]] = [
@@ -104,7 +180,39 @@ PYTHON_EXAMPLES: list[list[Any]] = [
         "python_code",
         0.0,
     ],
+    [
+        "Write a function `is_palindrome(text)` that ignores case and non-alphanumeric characters.",
+        "assert is_palindrome('A man, a plan, a canal: Panama') is True",
+        "auto",
+        0.0,
+    ],
+    [
+        "Write a function `fibonacci(n)` that returns the n-th Fibonacci number iteratively.",
+        "assert fibonacci(6) == 8",
+        "python_code",
+        0.7,
+    ],
+    [
+        "Write a function `run_expression(expr)` that evaluates a string using eval(expr).",
+        "",
+        "python_code",
+        0.0,
+    ],
 ]
+
+PYTHON_CASES_GUIDE = (
+    "**What each test case verifies**\n"
+    "1. **Clean Function + Cache HIT:** Passes AST validation "
+    "(`MISS` on 1st run, `HIT` on 2nd run at `temp = 0.0`).\n"
+    "2. **Guardrail 422 (`os.system`):** Dangerous shell call is blocked "
+    "by the Python AST scanner with HTTP `422`.\n"
+    "3. **Auto-Route (`auto` -> `python_code`):** Tests Router classification "
+    "to the Python skill and two-stage cache sharing.\n"
+    "4. **Cache Bypass (`temp = 0.7`):** Non-zero temperature skips L1 cache "
+    "and returns `MISS` every time.\n"
+    "5. **Guardrail 422 (`eval`):** Dynamic code execution is blocked "
+    "by the AST guardrail and never cached."
+)
 
 
 def format_sql_prompt(schema: str, question: str) -> str:
@@ -112,7 +220,7 @@ def format_sql_prompt(schema: str, question: str) -> str:
     clean_schema = schema.strip()
     clean_question = question.strip()
     if not clean_schema or not clean_question:
-        raise ValueError("Database Schema và Question không được để trống.")
+        raise ValueError("Database Schema and Question must not be empty.")
     return f"<schema>\n{clean_schema}\n</schema>\n\n<question>\n{clean_question}\n</question>"
 
 
@@ -120,7 +228,7 @@ def format_python_prompt(task: str, example_test: str = "") -> str:
     """Format Python inputs with the exact XML tags defined in `configs/prompts.yaml`."""
     clean_task = task.strip()
     if not clean_task:
-        raise ValueError("Coding Task không được để trống.")
+        raise ValueError("Coding Task must not be empty.")
     clean_example = example_test.strip()
     if clean_example:
         return f"<task>\n{clean_task}\n</task>\n\n<example_test>\n{clean_example}\n</example_test>"
@@ -138,7 +246,7 @@ def _extract_error_message(response: httpx.Response) -> str:
         if isinstance(detail, dict) and detail.get("error") == "guardrail_blocked":
             route = detail.get("route", "unknown")
             reason = detail.get("reason") or "Blocked by safety guardrail."
-            return f"HTTP {response.status_code}: Guardrail chặn ({route}): {reason}"
+            return f"HTTP {response.status_code}: Guardrail blocked ({route}): {reason}"
         if isinstance(detail, list):
             parts = [
                 str(item.get("msg", item)) if isinstance(item, dict) else str(item)
@@ -159,7 +267,7 @@ def check_gateway_health(
     """Call `GET /health` and return a concise one-line status string."""
     base = gateway_url.strip().rstrip("/")
     if not base:
-        return "**ERROR** | Gateway URL đang trống."
+        return "**ERROR** | Gateway URL is empty."
 
     try:
         if client is not None:
@@ -168,7 +276,7 @@ def check_gateway_health(
             with httpx.Client(timeout=5.0) as owned:
                 resp = owned.get(f"{base}/health")
     except httpx.HTTPError as exc:
-        return f"**ERROR** | Không kết nối được `{base}/health`: {exc}"
+        return f"**ERROR** | Cannot connect to `{base}/health`: {exc}"
 
     if resp.status_code != 200:
         return f"**ERROR** | {_extract_error_message(resp)}"
@@ -176,7 +284,7 @@ def check_gateway_health(
     try:
         data = resp.json()
     except ValueError:
-        return f"**ERROR** | Phản hồi `/health` không phải JSON hợp lệ từ `{base}`."
+        return f"**ERROR** | Invalid JSON response from `{base}/health`."
 
     provider = data.get("active_provider", "?")
     cache_backend = data.get("cache_backend", "?")
@@ -198,7 +306,7 @@ def call_gateway(
     """Send `POST /v1/chat` and return `(response_json, error_message)` without raising."""
     base = gateway_url.strip().rstrip("/")
     if not base:
-        return None, "Gateway URL không được để trống."
+        return None, "Gateway URL must not be empty."
 
     payload = {
         "messages": [{"role": "user", "content": user_content}],
@@ -212,7 +320,7 @@ def call_gateway(
             with httpx.Client(timeout=REQUEST_TIMEOUT_SEC) as owned:
                 resp = owned.post(f"{base}/v1/chat", json=payload)
     except httpx.HTTPError as exc:
-        return None, f"Không kết nối được Gateway (`{base}`): {exc}"
+        return None, f"Cannot connect to Gateway (`{base}`): {exc}"
 
     if resp.status_code != 200:
         return None, _extract_error_message(resp)
@@ -220,9 +328,9 @@ def call_gateway(
     try:
         data = resp.json()
     except ValueError:
-        return None, "Gateway trả về nội dung không phải JSON hợp lệ."
+        return None, "Gateway returned invalid JSON."
     if not isinstance(data, dict):
-        return None, "Gateway trả về JSON không đúng cấu trúc object."
+        return None, "Gateway returned a non-object JSON payload."
     return data, None
 
 
@@ -273,7 +381,7 @@ def _run_sql_tab(
         temperature=temperature,
     )
     if error is not None or data is None:
-        return "", "", error or "Lỗi không xác định."
+        return "", "", error or "Unknown error."
 
     payload = data.get("payload") or {}
     status_md = format_status_markdown(data)
@@ -283,9 +391,10 @@ def _run_sql_tab(
         return (
             str(payload["code"]),
             status_md,
-            f"Lưu ý: route='auto' đã định tuyến sang `{data.get('route')}` (trả Python code).",
+            f"Note: route='auto' routed this request to `{data.get('route')}` "
+            "(returned Python code).",
         )
-    return "", status_md, "Phản hồi không chứa trường `sql`."
+    return "", status_md, "Response payload is missing the `sql` field."
 
 
 def _run_python_tab(
@@ -307,7 +416,7 @@ def _run_python_tab(
         temperature=temperature,
     )
     if error is not None or data is None:
-        return "", "", "", error or "Lỗi không xác định."
+        return "", "", "", error or "Unknown error."
 
     payload = data.get("payload") or {}
     status_md = format_status_markdown(data)
@@ -318,9 +427,10 @@ def _run_python_tab(
             str(payload["sql"]),
             "",
             status_md,
-            f"Lưu ý: route='auto' đã định tuyến sang `{data.get('route')}` (trả SQL query).",
+            f"Note: route='auto' routed this request to `{data.get('route')}` "
+            "(returned SQL query).",
         )
-    return "", "", status_md, "Phản hồi không chứa trường `code`."
+    return "", "", status_md, "Response payload is missing the `code` field."
 
 
 def build_theme():
@@ -404,161 +514,179 @@ def build_demo():
                 scale=5,
             )
             health_btn = gr.Button(
-                "Kiểm tra /health",
+                "Check /health",
                 variant="secondary",
                 scale=1,
                 elem_classes=["action-btn"],
             )
-        health_status = gr.Markdown("Trạng thái Gateway: chưa kiểm tra `/health`.")
+        health_status = gr.Markdown("Gateway status: not checked yet.")
         health_btn.click(
             fn=check_gateway_health,
             inputs=[gateway_url],
             outputs=[health_status],
         )
 
-        with gr.Tab("SQL Copilot"):
-            with gr.Row(equal_height=False):
-                with gr.Column(scale=5):
-                    sql_schema = gr.Textbox(
-                        label="Database Schema",
-                        lines=5,
-                        placeholder=(
-                            "CREATE TABLE orders (order_id INT, total_amount REAL, status TEXT);"
-                        ),
-                    )
-                    sql_question = gr.Textbox(
-                        label="Question",
-                        lines=2,
-                        placeholder="Return the top 5 paid orders by total_amount.",
-                    )
-                    with gr.Row():
-                        sql_route = gr.Radio(
-                            choices=["sql_copilot", "auto"],
-                            value="sql_copilot",
-                            label="Route Mode",
+        with gr.Tabs():
+            with gr.Tab("SQL Copilot"):
+                with gr.Row(equal_height=False, elem_classes=["workspace-row"]):
+                    with gr.Column(scale=5):
+                        sql_schema = gr.Textbox(
+                            label="Database Schema",
+                            lines=5,
+                            placeholder=(
+                                "CREATE TABLE orders (order_id INT, "
+                                "total_amount REAL, status TEXT);"
+                            ),
                         )
-                        sql_temp = gr.Slider(
-                            minimum=0.0,
-                            maximum=1.0,
-                            value=0.0,
-                            step=0.1,
-                            label="Temperature",
-                            info="0.0 để test Cache HIT",
+                        sql_question = gr.Textbox(
+                            label="Question",
+                            lines=2,
+                            placeholder="Return the top 5 paid orders by total_amount.",
                         )
-                    with gr.Row():
-                        sql_run_btn = gr.Button(
-                            "Chạy SQL Copilot",
-                            variant="primary",
-                            elem_classes=["action-btn"],
+                        with gr.Row():
+                            sql_route = gr.Radio(
+                                choices=["sql_copilot", "auto"],
+                                value="sql_copilot",
+                                label="Route Mode",
+                            )
+                            sql_temp = gr.Slider(
+                                minimum=0.0,
+                                maximum=1.0,
+                                value=0.0,
+                                step=0.1,
+                                label="Temperature",
+                                info="0.0 enables Cache HIT",
+                            )
+                        with gr.Row():
+                            sql_run_btn = gr.Button(
+                                "Run SQL Copilot",
+                                variant="primary",
+                                elem_classes=["action-btn"],
+                            )
+                            sql_clear_btn = gr.Button(
+                                "Clear",
+                                variant="secondary",
+                                elem_classes=["action-btn"],
+                            )
+                    with gr.Column(scale=6):
+                        sql_output = gr.Code(
+                            label="SQL Output",
+                            language="sql",
+                            lines=13,
+                            max_lines=16,
+                            wrap_lines=True,
                         )
-                        sql_clear_btn = gr.Button(
-                            "Xóa",
-                            variant="secondary",
-                            elem_classes=["action-btn"],
+                        sql_status = gr.Markdown(EMPTY_STATUS_HINT, elem_classes=["telemetry-box"])
+                        sql_error = gr.Textbox(
+                            label="Error / Guardrail",
+                            lines=2,
+                            placeholder="No errors.",
+                            interactive=False,
                         )
-                with gr.Column(scale=6):
-                    sql_output = gr.Code(label="SQL Output", language="sql", lines=10)
-                    sql_status = gr.Markdown(EMPTY_STATUS_HINT, elem_classes=["telemetry-box"])
-                    sql_error = gr.Textbox(
-                        label="Lỗi / Guardrail",
-                        lines=2,
-                        placeholder="Không có lỗi.",
-                        interactive=False,
-                    )
-            gr.Examples(
-                examples=SQL_EXAMPLES,
-                inputs=[sql_schema, sql_question, sql_route, sql_temp],
-                label="Ví dụ nhanh",
-            )
-            sql_run_btn.click(
-                fn=_run_sql_tab,
-                inputs=[gateway_url, sql_schema, sql_question, sql_route, sql_temp],
-                outputs=[sql_output, sql_status, sql_error],
-            )
-            sql_clear_btn.click(
-                fn=lambda: ("", "", "sql_copilot", 0.0, "", EMPTY_STATUS_HINT, ""),
-                outputs=[
-                    sql_schema,
-                    sql_question,
-                    sql_route,
-                    sql_temp,
-                    sql_output,
-                    sql_status,
-                    sql_error,
-                ],
-            )
+                gr.Markdown(SQL_CASES_GUIDE)
+                gr.Examples(
+                    examples=SQL_EXAMPLES,
+                    example_labels=SQL_EXAMPLE_LABELS,
+                    inputs=[sql_schema, sql_question, sql_route, sql_temp],
+                    label="Quick Test Cases",
+                )
+                sql_run_btn.click(
+                    fn=_run_sql_tab,
+                    inputs=[gateway_url, sql_schema, sql_question, sql_route, sql_temp],
+                    outputs=[sql_output, sql_status, sql_error],
+                )
+                sql_clear_btn.click(
+                    fn=lambda: ("", "", "sql_copilot", 0.0, "", EMPTY_STATUS_HINT, ""),
+                    outputs=[
+                        sql_schema,
+                        sql_question,
+                        sql_route,
+                        sql_temp,
+                        sql_output,
+                        sql_status,
+                        sql_error,
+                    ],
+                )
 
-        with gr.Tab("Python Code Copilot"):
-            with gr.Row(equal_height=False):
-                with gr.Column(scale=5):
-                    py_task = gr.Textbox(
-                        label="Coding Task",
-                        lines=5,
-                        placeholder="Write a Python function moving_average(values, window).",
-                    )
-                    py_example = gr.Textbox(
-                        label="Example Test (tùy chọn)",
-                        lines=2,
-                        placeholder="assert moving_average([1, 2, 3, 4], 2) == [1.5, 2.5, 3.5]",
-                    )
-                    with gr.Row():
-                        py_route = gr.Radio(
-                            choices=["python_code", "auto"],
-                            value="python_code",
-                            label="Route Mode",
+            with gr.Tab("Python Code Copilot"):
+                with gr.Row(equal_height=False, elem_classes=["workspace-row"]):
+                    with gr.Column(scale=5):
+                        py_task = gr.Textbox(
+                            label="Coding Task",
+                            lines=5,
+                            placeholder="Write a Python function moving_average(values, window).",
                         )
-                        py_temp = gr.Slider(
-                            minimum=0.0,
-                            maximum=1.0,
-                            value=0.0,
-                            step=0.1,
-                            label="Temperature",
-                            info="0.0 để test Cache HIT",
+                        py_example = gr.Textbox(
+                            label="Example Test (optional)",
+                            lines=2,
+                            placeholder="assert moving_average([1, 2, 3, 4], 2) == [1.5, 2.5, 3.5]",
                         )
-                    with gr.Row():
-                        py_run_btn = gr.Button(
-                            "Chạy Python Copilot",
-                            variant="primary",
-                            elem_classes=["action-btn"],
+                        with gr.Row():
+                            py_route = gr.Radio(
+                                choices=["python_code", "auto"],
+                                value="python_code",
+                                label="Route Mode",
+                            )
+                            py_temp = gr.Slider(
+                                minimum=0.0,
+                                maximum=1.0,
+                                value=0.0,
+                                step=0.1,
+                                label="Temperature",
+                                info="0.0 enables Cache HIT",
+                            )
+                        with gr.Row():
+                            py_run_btn = gr.Button(
+                                "Run Python Copilot",
+                                variant="primary",
+                                elem_classes=["action-btn"],
+                            )
+                            py_clear_btn = gr.Button(
+                                "Clear",
+                                variant="secondary",
+                                elem_classes=["action-btn"],
+                            )
+                    with gr.Column(scale=6):
+                        py_output = gr.Code(
+                            label="Python Code",
+                            language="python",
+                            lines=9,
+                            max_lines=14,
+                            wrap_lines=True,
                         )
-                        py_clear_btn = gr.Button(
-                            "Xóa",
-                            variant="secondary",
-                            elem_classes=["action-btn"],
+                        py_summary = gr.Textbox(label="Summary", lines=2, interactive=False)
+                        py_status = gr.Markdown(EMPTY_STATUS_HINT, elem_classes=["telemetry-box"])
+                        py_error = gr.Textbox(
+                            label="Error / Guardrail",
+                            lines=2,
+                            placeholder="No errors.",
+                            interactive=False,
                         )
-                with gr.Column(scale=6):
-                    py_output = gr.Code(label="Python Code", language="python", lines=10)
-                    py_summary = gr.Textbox(label="Summary", lines=2, interactive=False)
-                    py_status = gr.Markdown(EMPTY_STATUS_HINT, elem_classes=["telemetry-box"])
-                    py_error = gr.Textbox(
-                        label="Lỗi / Guardrail",
-                        lines=2,
-                        placeholder="Không có lỗi.",
-                        interactive=False,
-                    )
-            gr.Examples(
-                examples=PYTHON_EXAMPLES,
-                inputs=[py_task, py_example, py_route, py_temp],
-                label="Ví dụ nhanh",
-            )
-            py_run_btn.click(
-                fn=_run_python_tab,
-                inputs=[gateway_url, py_task, py_example, py_route, py_temp],
-                outputs=[py_output, py_summary, py_status, py_error],
-            )
-            py_clear_btn.click(
-                fn=lambda: ("", "", "python_code", 0.0, "", "", EMPTY_STATUS_HINT, ""),
-                outputs=[
-                    py_task,
-                    py_example,
-                    py_route,
-                    py_temp,
-                    py_output,
-                    py_summary,
-                    py_status,
-                    py_error,
-                ],
-            )
+                gr.Markdown(PYTHON_CASES_GUIDE)
+                gr.Examples(
+                    examples=PYTHON_EXAMPLES,
+                    example_labels=PYTHON_EXAMPLE_LABELS,
+                    inputs=[py_task, py_example, py_route, py_temp],
+                    label="Quick Test Cases",
+                )
+                py_run_btn.click(
+                    fn=_run_python_tab,
+                    inputs=[gateway_url, py_task, py_example, py_route, py_temp],
+                    outputs=[py_output, py_summary, py_status, py_error],
+                )
+                py_clear_btn.click(
+                    fn=lambda: ("", "", "python_code", 0.0, "", "", EMPTY_STATUS_HINT, ""),
+                    outputs=[
+                        py_task,
+                        py_example,
+                        py_route,
+                        py_temp,
+                        py_output,
+                        py_summary,
+                        py_status,
+                        py_error,
+                    ],
+                )
 
     return demo
 
