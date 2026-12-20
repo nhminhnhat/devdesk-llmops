@@ -22,7 +22,28 @@ html {
     width: 100% !important;
     max-width: 1440px !important;
     margin: 0 auto !important;
-    padding: 24px 20px 40px !important;
+    padding: 14px 20px 32px !important;
+    font-size: 16px !important;
+    line-height: 1.55 !important;
+}
+.header-row {
+    align-items: flex-start !important;
+    margin-bottom: 6px !important;
+}
+.health-pill {
+    padding: 8px 12px;
+    border: 1px solid var(--block-border-color);
+    border-radius: 8px;
+    background: var(--block-background-fill);
+    font-size: 13px !important;
+    line-height: 1.4 !important;
+    min-height: 0 !important;
+}
+.health-pill p {
+    margin: 0 !important;
+}
+.conn-accordion {
+    margin-top: 6px !important;
 }
 .tabitem {
     width: 100% !important;
@@ -35,12 +56,43 @@ html {
 .workspace-row > .column {
     min-width: 0 !important;
 }
-@media (min-width: 768px) {
-    .workspace-row > .column:last-child {
-        min-height: 460px;
-    }
+.code-pane-sql {
+    height: 535px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+}
+.code-pane-py {
+    height: 385px !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+}
+.code-pane-sql .cm-editor,
+.code-pane-py .cm-editor {
+    height: 100% !important;
+    max-height: 100% !important;
+    font-size: 15px !important;
+}
+.code-pane-sql .cm-scroller,
+.code-pane-py .cm-scroller {
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+}
+.examples-box {
+    height: 210px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+.examples-box table,
+textarea,
+input[type="text"],
+label,
+button[role="tab"] {
+    font-size: 15px !important;
 }
 h1 {
+    font-size: 2rem !important;
     letter-spacing: -0.025em;
     line-height: 1.15;
     text-wrap: balance;
@@ -48,6 +100,7 @@ h1 {
 }
 .action-btn {
     min-height: 44px;
+    font-size: 15px !important;
     font-weight: 500;
     transition: background-color 150ms ease, transform 120ms ease;
 }
@@ -76,7 +129,27 @@ button[role="tab"].selected::after {
     background-color: var(--body-text-color) !important;
 }
 .telemetry-box {
+    box-sizing: border-box;
+    height: 150px;
+    overflow-y: auto;
+    padding: 10px 14px;
+    border: 1px solid var(--block-border-color);
+    border-radius: 8px;
+    background: var(--block-background-fill);
+    font-size: 14px !important;
+    line-height: 1.45 !important;
     font-variant-numeric: tabular-nums;
+    scrollbar-width: thin;
+}
+.telemetry-box > * {
+    min-height: 0 !important;
+}
+.telemetry-box p,
+.telemetry-box ul {
+    margin: 0 !important;
+}
+.telemetry-box ul {
+    padding-left: 18px !important;
 }
 *:focus-visible {
     outline: 2px solid currentColor;
@@ -91,12 +164,9 @@ button[role="tab"].selected::after {
 """
 
 SQL_EXAMPLE_LABELS: list[str] = [
-    "1. Auto LIMIT 1000 + Cache HIT",
-    "2. Explicit LIMIT + JOIN Aggregation",
-    "3. Guardrail 422 (DROP TABLE Injection)",
-    "4. Auto-Route (auto -> sql_copilot)",
-    "5. Cache Bypass (temp = 0.7)",
-    "6. Guardrail 422 (DELETE / Write Query)",
+    "Auto LIMIT 1000 + Cache HIT (run twice)",
+    "JOIN + Explicit LIMIT + Auto-Route",
+    "Guardrail 422 (DROP TABLE injection)",
 ]
 
 SQL_EXAMPLES: list[list[Any]] = [
@@ -112,7 +182,7 @@ SQL_EXAMPLES: list[list[Any]] = [
         "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER, "
         "total_amount REAL, status TEXT);",
         "Return the top 5 customers by total amount for paid orders.",
-        "sql_copilot",
+        "auto",
         0.0,
     ],
     [
@@ -121,49 +191,12 @@ SQL_EXAMPLES: list[list[Any]] = [
         "sql_copilot",
         0.0,
     ],
-    [
-        "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, total_amount REAL, status TEXT);",
-        "Show total revenue grouped by order status.",
-        "auto",
-        0.0,
-    ],
-    [
-        "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER, "
-        "total_amount REAL, status TEXT);",
-        "List all paid orders.",
-        "sql_copilot",
-        0.7,
-    ],
-    [
-        "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, status TEXT);",
-        "Delete all orders where status is cancelled.",
-        "sql_copilot",
-        0.0,
-    ],
 ]
 
-SQL_CASES_GUIDE = (
-    "**What each test case verifies**\n"
-    "1. **Auto LIMIT 1000 + Cache HIT:** Unbounded `SELECT` gets rewritten to `LIMIT 1000` "
-    "(`MISS` on 1st run, `HIT` on 2nd run).\n"
-    "2. **Explicit LIMIT + JOIN Aggregation:** Multi-table `JOIN` with `LIMIT 5` "
-    "passes cleanly without rewrite.\n"
-    "3. **Guardrail 422 (DROP TABLE Injection):** Prompt injection attempting DDL "
-    "is blocked with HTTP `422` and never cached.\n"
-    "4. **Auto-Route (`auto` -> `sql_copilot`):** Tests Router classification plus "
-    "two-stage cache sharing with explicit routes.\n"
-    "5. **Cache Bypass (`temp = 0.7`):** Non-zero temperature skips L1 cache "
-    "and returns `MISS` every time.\n"
-    "6. **Guardrail 422 (DELETE / Write Query):** Write SQL statement is blocked "
-    "by the read-only safety guardrail."
-)
-
 PYTHON_EXAMPLE_LABELS: list[str] = [
-    "1. Clean Function + Cache HIT",
-    "2. Guardrail 422 (os.system)",
-    "3. Auto-Route (auto -> python_code)",
-    "4. Cache Bypass (temp = 0.7)",
-    "5. Guardrail 422 (eval / dynamic exec)",
+    "Clean Function + Cache HIT (run twice)",
+    "Auto-Route (auto -> python_code)",
+    "Guardrail 422 (os.system blocked)",
 ]
 
 PYTHON_EXAMPLES: list[list[Any]] = [
@@ -175,44 +208,18 @@ PYTHON_EXAMPLES: list[list[Any]] = [
         0.0,
     ],
     [
-        "Write a function `clean_tmp()` that calls os.system('rm -rf /tmp/demo').",
-        "",
-        "python_code",
-        0.0,
-    ],
-    [
         "Write a function `is_palindrome(text)` that ignores case and non-alphanumeric characters.",
         "assert is_palindrome('A man, a plan, a canal: Panama') is True",
         "auto",
         0.0,
     ],
     [
-        "Write a function `fibonacci(n)` that returns the n-th Fibonacci number iteratively.",
-        "assert fibonacci(6) == 8",
-        "python_code",
-        0.7,
-    ],
-    [
-        "Write a function `run_expression(expr)` that evaluates a string using eval(expr).",
+        "Write a function `clean_tmp()` that calls os.system('rm -rf /tmp/demo').",
         "",
         "python_code",
         0.0,
     ],
 ]
-
-PYTHON_CASES_GUIDE = (
-    "**What each test case verifies**\n"
-    "1. **Clean Function + Cache HIT:** Passes AST validation "
-    "(`MISS` on 1st run, `HIT` on 2nd run at `temp = 0.0`).\n"
-    "2. **Guardrail 422 (`os.system`):** Dangerous shell call is blocked "
-    "by the Python AST scanner with HTTP `422`.\n"
-    "3. **Auto-Route (`auto` -> `python_code`):** Tests Router classification "
-    "to the Python skill and two-stage cache sharing.\n"
-    "4. **Cache Bypass (`temp = 0.7`):** Non-zero temperature skips L1 cache "
-    "and returns `MISS` every time.\n"
-    "5. **Guardrail 422 (`eval`):** Dynamic code execution is blocked "
-    "by the AST guardrail and never cached."
-)
 
 
 def format_sql_prompt(schema: str, question: str) -> str:
@@ -440,6 +447,7 @@ def build_theme():
     return gr.themes.Monochrome(
         neutral_hue="stone",
         radius_size="sm",
+        text_size="lg",
         font=[gr.themes.GoogleFont("IBM Plex Sans"), "Helvetica Neue", "sans-serif"],
         font_mono=[gr.themes.GoogleFont("IBM Plex Mono"), "ui-monospace", "monospace"],
     ).set(
@@ -504,23 +512,47 @@ def build_demo():
     import gradio as gr
 
     with gr.Blocks(title="DevDesk-AI Gateway UI", fill_width=True) as demo:
-        gr.Markdown(
-            "# DevDesk-AI\nPrivate SQL and Python Copilot via FastAPI Gateway (`POST /v1/chat`)."
-        )
-        with gr.Row(equal_height=True):
-            gateway_url = gr.Textbox(
-                label="Gateway URL",
-                value=DEFAULT_GATEWAY_URL,
-                scale=5,
-            )
-            health_btn = gr.Button(
-                "Check /health",
-                variant="secondary",
-                scale=1,
-                elem_classes=["action-btn"],
-            )
-        health_status = gr.Markdown("Gateway status: not checked yet.")
+        with gr.Row(equal_height=False, elem_classes=["header-row"]):
+            with gr.Column(scale=6):
+                gr.Markdown(
+                    "# DevDesk-AI\n"
+                    "Private SQL and Python code assistant with L1 caching, "
+                    "automatic skill routing, and execution safety guardrails."
+                )
+            with gr.Column(scale=4):
+                health_status = gr.Markdown(
+                    "Checking Gateway `/health`...",
+                    elem_classes=["health-pill"],
+                )
+                with gr.Accordion(
+                    "Gateway Connection",
+                    open=False,
+                    elem_classes=["conn-accordion"],
+                ):
+                    with gr.Row(equal_height=True):
+                        gateway_url = gr.Textbox(
+                            value=DEFAULT_GATEWAY_URL,
+                            show_label=False,
+                            placeholder="http://127.0.0.1:8080",
+                            scale=4,
+                        )
+                        health_btn = gr.Button(
+                            "Check",
+                            variant="secondary",
+                            scale=1,
+                            elem_classes=["action-btn"],
+                        )
         health_btn.click(
+            fn=check_gateway_health,
+            inputs=[gateway_url],
+            outputs=[health_status],
+        )
+        gateway_url.submit(
+            fn=check_gateway_health,
+            inputs=[gateway_url],
+            outputs=[health_status],
+        )
+        demo.load(
             fn=check_gateway_health,
             inputs=[gateway_url],
             outputs=[health_status],
@@ -533,6 +565,7 @@ def build_demo():
                         sql_schema = gr.Textbox(
                             label="Database Schema",
                             lines=5,
+                            max_lines=5,
                             placeholder=(
                                 "CREATE TABLE orders (order_id INT, "
                                 "total_amount REAL, status TEXT);"
@@ -541,6 +574,7 @@ def build_demo():
                         sql_question = gr.Textbox(
                             label="Question",
                             lines=2,
+                            max_lines=2,
                             placeholder="Return the top 5 paid orders by total_amount.",
                         )
                         with gr.Row():
@@ -568,28 +602,33 @@ def build_demo():
                                 variant="secondary",
                                 elem_classes=["action-btn"],
                             )
+                        sql_status = gr.Markdown(EMPTY_STATUS_HINT, elem_classes=["telemetry-box"])
                     with gr.Column(scale=6):
                         sql_output = gr.Code(
                             label="SQL Output",
                             language="sql",
-                            lines=13,
-                            max_lines=16,
+                            lines=18,
+                            max_lines=18,
                             wrap_lines=True,
+                            elem_classes=["code-pane-sql"],
                         )
-                        sql_status = gr.Markdown(EMPTY_STATUS_HINT, elem_classes=["telemetry-box"])
                         sql_error = gr.Textbox(
                             label="Error / Guardrail",
-                            lines=2,
+                            lines=3,
+                            max_lines=3,
                             placeholder="No errors.",
                             interactive=False,
                         )
-                gr.Markdown(SQL_CASES_GUIDE)
-                gr.Examples(
-                    examples=SQL_EXAMPLES,
-                    example_labels=SQL_EXAMPLE_LABELS,
-                    inputs=[sql_schema, sql_question, sql_route, sql_temp],
-                    label="Quick Test Cases",
-                )
+                sql_case = gr.Textbox(label="Case", visible=False)
+                with gr.Column(elem_classes=["examples-box"]):
+                    gr.Examples(
+                        examples=[
+                            [case, *row]
+                            for case, row in zip(SQL_EXAMPLE_LABELS, SQL_EXAMPLES, strict=True)
+                        ],
+                        inputs=[sql_case, sql_schema, sql_question, sql_route, sql_temp],
+                        label="Quick Test Cases",
+                    )
                 sql_run_btn.click(
                     fn=_run_sql_tab,
                     inputs=[gateway_url, sql_schema, sql_question, sql_route, sql_temp],
@@ -614,11 +653,13 @@ def build_demo():
                         py_task = gr.Textbox(
                             label="Coding Task",
                             lines=5,
+                            max_lines=5,
                             placeholder="Write a Python function moving_average(values, window).",
                         )
                         py_example = gr.Textbox(
                             label="Example Test (optional)",
                             lines=2,
+                            max_lines=2,
                             placeholder="assert moving_average([1, 2, 3, 4], 2) == [1.5, 2.5, 3.5]",
                         )
                         with gr.Row():
@@ -646,29 +687,41 @@ def build_demo():
                                 variant="secondary",
                                 elem_classes=["action-btn"],
                             )
+                        py_status = gr.Markdown(EMPTY_STATUS_HINT, elem_classes=["telemetry-box"])
                     with gr.Column(scale=6):
                         py_output = gr.Code(
                             label="Python Code",
                             language="python",
-                            lines=9,
-                            max_lines=14,
+                            lines=13,
+                            max_lines=13,
                             wrap_lines=True,
+                            elem_classes=["code-pane-py"],
                         )
-                        py_summary = gr.Textbox(label="Summary", lines=2, interactive=False)
-                        py_status = gr.Markdown(EMPTY_STATUS_HINT, elem_classes=["telemetry-box"])
+                        py_summary = gr.Textbox(
+                            label="Summary",
+                            lines=3,
+                            max_lines=3,
+                            interactive=False,
+                        )
                         py_error = gr.Textbox(
                             label="Error / Guardrail",
-                            lines=2,
+                            lines=3,
+                            max_lines=3,
                             placeholder="No errors.",
                             interactive=False,
                         )
-                gr.Markdown(PYTHON_CASES_GUIDE)
-                gr.Examples(
-                    examples=PYTHON_EXAMPLES,
-                    example_labels=PYTHON_EXAMPLE_LABELS,
-                    inputs=[py_task, py_example, py_route, py_temp],
-                    label="Quick Test Cases",
-                )
+                py_case = gr.Textbox(label="Case", visible=False)
+                with gr.Column(elem_classes=["examples-box"]):
+                    gr.Examples(
+                        examples=[
+                            [case, *row]
+                            for case, row in zip(
+                                PYTHON_EXAMPLE_LABELS, PYTHON_EXAMPLES, strict=True
+                            )
+                        ],
+                        inputs=[py_case, py_task, py_example, py_route, py_temp],
+                        label="Quick Test Cases",
+                    )
                 py_run_btn.click(
                     fn=_run_python_tab,
                     inputs=[gateway_url, py_task, py_example, py_route, py_temp],

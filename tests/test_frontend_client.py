@@ -213,8 +213,8 @@ def test_call_gateway_error_handling() -> None:
 
 
 def test_example_presets_have_matching_clean_labels() -> None:
-    assert len(SQL_EXAMPLES) == len(SQL_EXAMPLE_LABELS) >= 5
-    assert len(PYTHON_EXAMPLES) == len(PYTHON_EXAMPLE_LABELS) >= 5
+    assert len(SQL_EXAMPLES) == len(SQL_EXAMPLE_LABELS) == 3
+    assert len(PYTHON_EXAMPLES) == len(PYTHON_EXAMPLE_LABELS) == 3
     for label in [*SQL_EXAMPLE_LABELS, *PYTHON_EXAMPLE_LABELS]:
         assert "—" not in label
         assert not re.search(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]", label)
