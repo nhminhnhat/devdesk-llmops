@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "devdesk-gateway"
+    metrics_path: /metrics
+    # Headless Service (clusterIP: None) returns every Pod IP via DNS A records,
+    # so Prometheus discovers all replicas automatically as HPA scales 1 -> 3 Pods.
+    dns_sd_configs:
+      - names:
+          - "devdesk-gateway-headless.devdesk.svc.cluster.local"
+        type: "A"
+        port: 8080
+        refresh_interval: 10s
