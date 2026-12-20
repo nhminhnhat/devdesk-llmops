@@ -1,0 +1,13 @@
+# Ignore everything by default (cuts ~985 MB of .venv, data, mlruns, .git)
+**
+
+# Explicitly allow only files needed by backend/Dockerfile
+!pyproject.toml
+!uv.lock
+!backend/**
+!configs/prompts.yaml
+!configs/routing_config.yaml
+
+# Drop bytecode caches even inside allowed directories
+**/__pycache__
+**/*.py[cod]

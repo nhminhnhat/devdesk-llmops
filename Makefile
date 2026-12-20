@@ -1,4 +1,4 @@
-.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm serve-gateway serve-ui
+.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm serve-gateway serve-ui docker-build docker-run
 .DEFAULT_GOAL := help
 
 SKILL ?= sql
@@ -10,6 +10,7 @@ PREFIX_CACHING ?= 1
 VLLM_URL ?=
 SCENARIO ?= sweep
 BENCH_OUT ?=
+IMAGE_TAG ?= devdesk-gateway:local
 GPU_FLAG := $(if $(GPU),--gpu $(GPU),)
 HF_REPO_FLAG := $(if $(HF_REPO),--hf-repo-id $(HF_REPO),)
 REPO_ROOT := $(CURDIR)
@@ -87,3 +88,9 @@ serve-gateway: ## Run local async FastAPI Gateway on http://127.0.0.1:8080
 
 serve-ui: ## Launch minimal Gradio demo UI on http://127.0.0.1:7860
 	uv run --group ui python frontend/app.py
+
+docker-build: ## Build slim multi-stage Gateway Docker image (IMAGE_TAG=devdesk-gateway:local)
+	docker build -f backend/Dockerfile -t $(IMAGE_TAG) .
+
+docker-run: ## Run Gateway Docker container on http://127.0.0.1:8080 (loads .env if present)
+	docker run --rm -p 8080:8080 $(if $(wildcard .env),--env-file .env,) $(IMAGE_TAG)
