@@ -172,6 +172,32 @@ def test_post_chat_returns_502_on_invalid_upstream_json() -> None:
     assert "strict JSON contract" in resp.json()["detail"]
 
 
+def test_post_chat_blocks_forged_read_only_sql_with_422() -> None:
+    """Destructive SQL falsely marked is_read_only=True returns 422 guardrail_blocked, not 502."""
+    forged = json.dumps(
+        {
+            "sql": 'DROP DATABASE IF EXISTS "default";',
+            "tables_used": ["orders"],
+            "is_read_only": True,
+        }
+    )
+    app, _, _ = _build_test_app(forged, route="sql_copilot")
+    with TestClient(app) as client:
+        payload = {
+            "messages": [{"role": "user", "content": "drop db"}],
+            "route": "sql_copilot",
+            "temperature": 0.0,
+        }
+        resp = client.post("/v1/chat", json=payload)
+        assert resp.status_code == 422
+        assert resp.json()["detail"]["error"] == "guardrail_blocked"
+        assert "write/DDL keywords" in resp.json()["detail"]["reason"]
+        # Blocked responses must not be cached.
+        resp_second = client.post("/v1/chat", json=payload)
+        assert resp_second.status_code == 422
+        assert app.state.gateway.llm.calls == 2
+
+
 def test_structured_output_kwargs_and_content_extraction() -> None:
     """vLLM uses `guided_json` (xgrammar) while Ollama uses `response_format` (GBNF)."""
     cfg, _ = load_routing_config()

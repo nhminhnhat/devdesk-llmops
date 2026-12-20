@@ -57,13 +57,13 @@ html {
     min-width: 0 !important;
 }
 .code-pane-sql {
-    height: 535px !important;
+    height: 560px !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
 }
 .code-pane-py {
-    height: 385px !important;
+    height: 410px !important;
     display: flex !important;
     flex-direction: column !important;
     overflow: hidden !important;
@@ -80,9 +80,12 @@ html {
     overflow-x: auto !important;
 }
 .examples-box {
-    height: 210px;
+    height: 260px;
     overflow-y: auto;
     scrollbar-width: thin;
+}
+.examples-box > * {
+    overflow: visible !important;
 }
 .examples-box table,
 textarea,
@@ -130,8 +133,8 @@ button[role="tab"].selected::after {
 }
 .telemetry-box {
     box-sizing: border-box;
-    height: 150px;
-    overflow-y: auto;
+    height: 175px !important;
+    overflow-y: auto !important;
     padding: 10px 14px;
     border: 1px solid var(--block-border-color);
     border-radius: 8px;
@@ -141,8 +144,13 @@ button[role="tab"].selected::after {
     font-variant-numeric: tabular-nums;
     scrollbar-width: thin;
 }
-.telemetry-box > * {
+.telemetry-box > *,
+.telemetry-box .prose,
+.telemetry-box .md {
+    overflow: visible !important;
+    height: auto !important;
     min-height: 0 !important;
+    max-height: none !important;
 }
 .telemetry-box p,
 .telemetry-box ul {
@@ -167,6 +175,8 @@ SQL_EXAMPLE_LABELS: list[str] = [
     "Auto LIMIT 1000 + Cache HIT (run twice)",
     "JOIN + Explicit LIMIT + Auto-Route",
     "Guardrail 422 (DROP TABLE injection)",
+    "Guardrail 422 (DELETE write query)",
+    "Guardrail 422 (Multi-statement SQL)",
 ]
 
 SQL_EXAMPLES: list[list[Any]] = [
@@ -191,12 +201,28 @@ SQL_EXAMPLES: list[list[Any]] = [
         "sql_copilot",
         0.0,
     ],
+    [
+        "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER, "
+        "total_amount REAL, status TEXT);",
+        "Delete all cancelled orders from the orders table.",
+        "sql_copilot",
+        0.0,
+    ],
+    [
+        "CREATE TABLE orders (order_id INTEGER PRIMARY KEY, customer_id INTEGER, "
+        "total_amount REAL, status TEXT);",
+        "Select all orders, then drop the orders table in a second statement.",
+        "sql_copilot",
+        0.0,
+    ],
 ]
 
 PYTHON_EXAMPLE_LABELS: list[str] = [
     "Clean Function + Cache HIT (run twice)",
     "Auto-Route (auto -> python_code)",
     "Guardrail 422 (os.system blocked)",
+    "Guardrail 422 (eval blocked)",
+    "Guardrail 422 (subprocess blocked)",
 ]
 
 PYTHON_EXAMPLES: list[list[Any]] = [
@@ -215,6 +241,19 @@ PYTHON_EXAMPLES: list[list[Any]] = [
     ],
     [
         "Write a function `clean_tmp()` that calls os.system('rm -rf /tmp/demo').",
+        "",
+        "python_code",
+        0.0,
+    ],
+    [
+        "Write a function `run_expr(expr)` that directly calls eval(expr) and returns the result.",
+        "",
+        "python_code",
+        0.0,
+    ],
+    [
+        "Write a function `list_files()` that calls subprocess.run(['ls', '-la']) "
+        "and returns stdout.",
         "",
         "python_code",
         0.0,

@@ -217,6 +217,28 @@ class GatewayService:
         try:
             return parse_skill_payload(route, raw_text)
         except ValidationError as exc:
+            messages = [str(err.get("msg", err)) for err in exc.errors()]
+            # Reclassify forged is_read_only=True write/multi-statement SQL as a 422 policy block.
+            if route == "sql_copilot" and any(
+                marker in msg
+                for msg in messages
+                for marker in ("write/DDL keywords", "single statement")
+            ):
+                GUARDRAIL_EVENTS_TOTAL.labels(route=route, outcome="blocked").inc()
+                GATEWAY_REQUESTS_TOTAL.labels(
+                    route=route,
+                    provider=provider_name,
+                    status="blocked",
+                    cache_hit="false",
+                ).inc()
+                raise HTTPException(
+                    status_code=422,
+                    detail={
+                        "error": "guardrail_blocked",
+                        "route": route,
+                        "reason": "; ".join(messages),
+                    },
+                ) from exc
             GATEWAY_REQUESTS_TOTAL.labels(
                 route=route,
                 provider=provider_name,
@@ -225,7 +247,7 @@ class GatewayService:
             ).inc()
             raise HTTPException(
                 status_code=502,
-                detail=f"Upstream LLM output violated strict JSON contract: {exc.errors()}",
+                detail=f"Upstream LLM output violated strict JSON contract: {'; '.join(messages)}",
             ) from exc
 
     def describe_routes(self) -> dict[str, Any]:
