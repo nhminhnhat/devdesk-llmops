@@ -1,4 +1,4 @@
-.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm serve-gateway serve-ui docker-build docker-run
+.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm serve-gateway serve-ui docker-build docker-run k8s-validate k8s-up k8s-status k8s-down
 .DEFAULT_GOAL := help
 
 SKILL ?= sql
@@ -11,6 +11,8 @@ VLLM_URL ?=
 SCENARIO ?= sweep
 BENCH_OUT ?=
 IMAGE_TAG ?= devdesk-gateway:local
+KIND_CLUSTER ?= devdesk
+export PATH := $(HOME)/.local/bin:$(PATH)
 GPU_FLAG := $(if $(GPU),--gpu $(GPU),)
 HF_REPO_FLAG := $(if $(HF_REPO),--hf-repo-id $(HF_REPO),)
 REPO_ROOT := $(CURDIR)
@@ -94,3 +96,24 @@ docker-build: ## Build slim multi-stage Gateway Docker image (IMAGE_TAG=devdesk-
 
 docker-run: ## Run Gateway Docker container on http://127.0.0.1:8080 (loads .env if present)
 	docker run --rm -p 8080:8080 $(if $(wildcard .env),--env-file .env,) $(IMAGE_TAG)
+
+k8s-validate: ## Validate local-kind K8s manifests with kubeconform -strict
+	kubeconform -strict -summary deploy/k8s/local-kind/0*.yaml
+
+k8s-up: ## Boot local kind cluster, metrics-server, load Gateway image, and apply manifests
+	@kind get clusters | grep -qx "$(KIND_CLUSTER)" || kind create cluster --config deploy/k8s/local-kind/kind-config.yaml --wait 120s
+	kind load docker-image $(IMAGE_TAG) --name $(KIND_CLUSTER)
+	kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+	@kubectl get deployment metrics-server -n kube-system -o jsonpath='{.spec.template.spec.containers[0].args}' | grep -q kubelet-insecure-tls || \
+		kubectl patch deployment metrics-server -n kube-system --type='json' -p='[{"op":"add","path":"/spec/template/spec/containers[0]/args/-","value":"--kubelet-insecure-tls"}]'
+	kubectl rollout status deployment/metrics-server -n kube-system --timeout=120s
+	kubectl apply -f deploy/k8s/local-kind/00-namespace-config.yaml
+	kubectl apply -f deploy/k8s/local-kind/01-redis.yaml -f deploy/k8s/local-kind/02-gateway.yaml -f deploy/k8s/local-kind/03-hpa.yaml -f deploy/k8s/local-kind/04-prometheus.yaml -f deploy/k8s/local-kind/05-mock-llm.yaml
+	@for dep in redis mock-llm devdesk-gateway prometheus; do kubectl rollout status deployment/$$dep -n devdesk --timeout=120s; done
+
+k8s-status: ## Show Pods, Services, HPA, and CPU/RAM usage in namespace devdesk
+	kubectl get pods,svc,hpa -n devdesk
+	@kubectl top pods -n devdesk || true
+
+k8s-down: ## Delete local kind cluster to reclaim laptop RAM
+	kind delete cluster --name $(KIND_CLUSTER)
