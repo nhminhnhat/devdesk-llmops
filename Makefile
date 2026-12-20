@@ -17,7 +17,7 @@ GPU_FLAG := $(if $(GPU),--gpu $(GPU),)
 HF_REPO_FLAG := $(if $(HF_REPO),--hf-repo-id $(HF_REPO),)
 REPO_ROOT := $(CURDIR)
 
-help: ## Show available Phase 1 & Phase 2 dev/debug targets
+help: ## Show available dev, eval, serving, and K8s targets
 	@awk 'BEGIN {FS = ":.*## "; print "Usage: make <target> [SKILL=sql|python] [GPU=a100|a10g|t4] [HF_REPO=user/repo] [VLLM_GPU=a10g|t4|a100] [VLLM_URL=https://...]\n"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-13s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 check: ## Run ruff lint, pytest, and CWD=/tmp auto-import gate ($0)
@@ -51,7 +51,7 @@ full: check ## Run local gate + preflight + Modal full (YAML default: a100)
 eval-smoke: check ## Run local gate + Kaggle 2x T4 10-sample LoRA smoke
 	uv run python scripts/kaggle_eval.py push --limit 10 --pairs lora --wait
 
-eval-full: check ## Run local gate + Kaggle 2x T4 full 300-sample eval (Table 1)
+eval-full: check ## Run local gate + Kaggle 2x T4 full 300-sample eval
 	uv run python scripts/kaggle_eval.py push --wait
 
 eval-watch: ## Watch active Kaggle kernel with live spinner and auto-pull on completion
@@ -63,7 +63,7 @@ eval-ps: ## Show Kaggle kernel status, recent runs, and weekly GPU quota
 eval-logs: ## Print clean stderr traceback lines from Kaggle kernel logs via jq
 	uv run python scripts/kaggle_eval.py logs | jq -r '.[] | select(.stream_name=="stderr") | .data'
 
-eval-report: ## Recompute Table 1 JSON report + Python forensics and log to MLflow ($0)
+eval-report: ## Recompute eval JSON report + Python forensics and log to MLflow ($0)
 	uv run python scripts/report_eval.py --export-json docs/results/phase1_eval_report.json --log-mlflow
 
 mlflow: ## Launch Local MLflow UI on http://127.0.0.1:5000 ($0)
@@ -118,5 +118,5 @@ k8s-status: ## Show Pods, Services, HPA, and CPU/RAM usage in namespace devdesk
 k8s-down: ## Delete local kind cluster to reclaim laptop RAM
 	kind delete cluster --name $(KIND_CLUSTER)
 
-load-test: ## Run async Gateway SLA load test (c=1,5,10,20) and record Table 3 + HPA timeline
+load-test: ## Run async Gateway SLA load test (c=1,5,10,20) and record SLA + HPA timeline
 	uv run python benchmarks/load_test_gateway.py --output docs/results/phase4_k8s_sla_report.json

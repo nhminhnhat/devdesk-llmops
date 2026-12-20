@@ -47,7 +47,7 @@ class ProviderConfig(BaseModel):
 
 
 class RouterConfig(BaseModel):
-    """Zero-shot 3A LLM router configuration."""
+    """Zero-shot LLM router configuration."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -150,7 +150,7 @@ def resolve_router_target(
     *,
     active_provider: str | None = None,
 ) -> tuple[str, ProviderConfig, str]:
-    """Return `(provider_name, ProviderConfig, effective_model)` for the 3A LLM router."""
+    """Return `(provider_name, ProviderConfig, effective_model)` for the LLM router."""
     provider_name = active_provider or config.router.provider
     if provider_name not in config.providers:
         raise ValueError(f"Unknown active_provider '{provider_name}'.")
@@ -186,7 +186,7 @@ def parse_route_decision(
 
 
 class RouteClassifier(Protocol):
-    """Dependency-injection interface shared by 3A LLM, 3B ONNX, and offline test routers."""
+    """Dependency-injection interface shared by LLM, ONNX, and offline test routers."""
 
     async def classify(self, messages: list[ChatMessage]) -> RouteName: ...
 

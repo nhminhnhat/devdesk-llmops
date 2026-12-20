@@ -17,7 +17,7 @@ def _flag_value(cmd: list[str], flag: str) -> str:
 
 
 def test_gpu_profiles_cover_table2_hardware_and_pricing() -> None:
-    """Profiles define Table 2 GPU targets, hourly rates, and precision flags."""
+    """Profiles define GPU serving targets, hourly rates, and precision flags."""
     assert set(GPU_PROFILES) == {"t4", "a10g", "a100"}
 
     assert GPU_PROFILES["t4"].modal_gpu == "T4"

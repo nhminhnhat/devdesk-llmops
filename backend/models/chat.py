@@ -48,7 +48,7 @@ class ChatRequest(BaseModel):
 
 
 class RouteDecision(BaseModel):
-    """Strict JSON schema used with vLLM `guided_json` for zero-shot 3A routing."""
+    """Strict JSON schema used with vLLM `guided_json` for zero-shot routing."""
 
     model_config = ConfigDict(extra="forbid")
 

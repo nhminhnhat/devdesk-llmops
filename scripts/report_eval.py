@@ -1,4 +1,4 @@
-"""Recompute Phase 1 Table 1, Python error forensics, compact JSON report, and MLflow logs."""
+"""Recompute offline evaluation metrics, Python error forensics, JSON report, and MLflow logs."""
 
 from __future__ import annotations
 
@@ -132,7 +132,7 @@ def _extract_evidence_examples(pred_rows_by_run: dict[str, list[dict[str, Any]]]
 
 
 def build_report(eval_dir: Path, py_samples_path: Path) -> dict[str, Any]:
-    """Assemble compact Phase 1 report combining strict Table 1 and Python forensics."""
+    """Assemble compact evaluation report combining strict accuracy metrics and Python forensics."""
     summary_rows = json.loads((eval_dir / "summary_table.json").read_text(encoding="utf-8"))
     py_extra, evidence = compute_python_relaxed_and_forensics(eval_dir, py_samples_path)
 
@@ -187,7 +187,7 @@ def format_markdown_tables(report: dict[str, Any]) -> str:
 
 
 def log_to_mlflow(report: dict[str, Any], report_path: Path | None) -> None:
-    """Log all 6 Phase 1 evaluation runs and the JSON report to Local MLflow."""
+    """Log all 6 evaluation runs and the JSON report to Local MLflow."""
     load_dotenv()
     import mlflow
 
@@ -226,7 +226,7 @@ def log_to_mlflow(report: dict[str, Any], report_path: Path | None) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Generate Phase 1 eval report & log to MLflow.")
+    parser = argparse.ArgumentParser(description="Generate evaluation report & log to MLflow.")
     parser.add_argument("--eval-dir", type=Path, default=Path("outputs/evals/latest"))
     parser.add_argument(
         "--python-samples",
@@ -250,7 +250,7 @@ def main() -> None:
     print(format_markdown_tables(report))
     if args.log_mlflow:
         log_to_mlflow(report, args.export_json)
-        print("Logged all 6 Phase 1 runs to MLflow.")
+        print("Logged all 6 evaluation runs to MLflow.")
 
 
 if __name__ == "__main__":

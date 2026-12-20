@@ -1,5 +1,5 @@
 version: "v1.0"
-description: "Single Source of Truth cho System & User Prompt của DevDesk-AI (Train / Eval / Serve)."
+description: "Single source of truth for DevDesk-AI system and user prompts across training, evaluation, and serving."
 
 skills:
   sql_copilot:

@@ -1,4 +1,4 @@
-"""Async Gateway SLA & HPA load tester (zero extra deps, replaces Locust for Phase 4A)."""
+"""Async FastAPI Gateway SLA & HPA load tester using httpx.AsyncClient."""
 
 import argparse
 import asyncio
@@ -86,7 +86,7 @@ def summarize_stage(
     sla_p95_ms: float = 500.0,
     sla_error_rate_pct: float = 1.0,
 ) -> dict[str, Any]:
-    """Aggregate per-request outcomes into a single Table 3 row."""
+    """Aggregate per-request outcomes into a single concurrency summary row."""
     total = len(samples)
     ok_samples = [s for s in samples if s["ok"]]
     ok_count = len(ok_samples)
@@ -301,7 +301,7 @@ async def run_concurrency_stage(
 
 
 def format_markdown_table(stages: list[dict[str, Any]]) -> str:
-    """Format Table 3 (Scalability & SLA) in clean Markdown."""
+    """Format Gateway Scalability & SLA results in clean Markdown."""
     header = (
         "| Concurrency | Reqs | RPS | Cache HIT% | p50 ms | p95 ms | "
         "HIT p50 ms | MISS p50 ms | Err% | HPA Peak (Pods / CPU%) | SLA |"
@@ -369,7 +369,7 @@ async def run_sweep(args: argparse.Namespace) -> dict[str, Any]:
         out_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print(f"\nSaved report to {out_path}")
 
-    print("\n=== TABLE 3: SCALABILITY & SLA ===")
+    print("\n=== GATEWAY SCALABILITY & SLA ===")
     print(format_markdown_table(stages))
     if prom_snapshot:
         print("\n=== PROMETHEUS SNAPSHOT ===")

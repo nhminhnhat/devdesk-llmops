@@ -1,4 +1,4 @@
-"""Streaming vLLM serving benchmark for Prefix Caching and GPU Pareto Table 2 metrics."""
+"""Streaming vLLM serving benchmark for Prefix Caching and GPU efficiency metrics."""
 
 from __future__ import annotations
 

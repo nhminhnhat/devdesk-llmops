@@ -24,7 +24,7 @@ LORA_MODULES: dict[str, str] = {
 
 @dataclass(frozen=True)
 class GPUProfile:
-    """Per-GPU serving flags and hourly pricing for Table 2 Pareto benchmarks."""
+    """Per-GPU serving flags and hourly pricing for serving efficiency benchmarks."""
 
     name: str
     modal_gpu: str

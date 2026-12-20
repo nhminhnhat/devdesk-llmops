@@ -210,7 +210,7 @@
   "methodology_notes": [
     "Client TTFT measurements were recorded from WSL2 Vietnam to us-east.modal.run and include ~250-300ms network RTT; true server-side GPU TTFT reduction from prefix caching is larger.",
     "T4 4-bit (bitsandbytes FP16, --enforce-eager, max_model_len=2048) achieved 100% JSON at c=1 and 90% JSON at c=5/10, whereas A10G BF16 maintained 100% JSON across all 34/34 sweep requests.",
-    "A100-40GB ($2.10/h) was intentionally excluded from small-team (1-10 concurrent users) production benchmarking due to utilization economics; horizontal scaling at higher load is handled via KEDA in Phase 4.",
+    "A100-40GB ($2.10/h) was intentionally excluded from small-team (1-10 concurrent users) production benchmarking due to utilization economics; multi-GPU autoscaling for higher traffic is left as future work.",
     "L4 (300 GB/s memory bandwidth, lower than T4 320 GB/s) was excluded per memory-bandwidth-bound decoding analysis."
   ]
 }

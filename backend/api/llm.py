@@ -202,7 +202,7 @@ class LangChainLLMInvoker:
 
 
 class LLMRouteClassifier:
-    """Zero-shot 3A route classifier using `RouteDecision` grammar decoding + safe fallback."""
+    """Zero-shot LLM route classifier using `RouteDecision` grammar decoding with safe fallback."""
 
     def __init__(
         self,
