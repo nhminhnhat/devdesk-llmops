@@ -1,4 +1,4 @@
-.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm serve-gateway
+.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm serve-gateway serve-ui
 .DEFAULT_GOAL := help
 
 SKILL ?= sql
@@ -19,7 +19,7 @@ help: ## Show available Phase 1 & Phase 2 dev/debug targets
 
 check: ## Run ruff lint, pytest, and CWD=/tmp auto-import gate ($0)
 	@echo "[1/3] Ruff lint..."
-	uv run ruff check backend/ training/ modal_serving/ benchmarks/ tests/ scripts/
+	uv run ruff check backend/ frontend/ training/ modal_serving/ benchmarks/ tests/ scripts/
 	@echo "[2/3] Pytest..."
 	uv run pytest -q
 	@echo "[3/3] CWD=/tmp auto-import check..."
@@ -84,3 +84,6 @@ bench-vllm: ## Run streaming TTFT/TPOT/cost benchmark (VLLM_URL=... VLLM_GPU=a10
 
 serve-gateway: ## Run local async FastAPI Gateway on http://127.0.0.1:8080
 	uv run uvicorn backend.main:app --host 0.0.0.0 --port 8080 --reload
+
+serve-ui: ## Launch minimal Gradio demo UI on http://127.0.0.1:7860
+	uv run --group ui python frontend/app.py
