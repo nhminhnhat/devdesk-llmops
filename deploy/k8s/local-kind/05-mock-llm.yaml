@@ -1,0 +1,147 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mock-llm-script
+  namespace: devdesk
+data:
+  mock_llm.py: |
+    """Lightweight OpenAI-compatible mock LLM for $0 local kind HPA load tests."""
+
+    import asyncio
+    import json
+    import os
+    import time
+
+    from fastapi import FastAPI, Request
+
+    app = FastAPI(title="DevDesk Mock LLM")
+    SIMULATED_DELAY_SEC = float(os.getenv("MOCK_LLM_DELAY_SEC", "0.12"))
+
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+
+    @app.post("/v1/chat/completions")
+    async def chat_completions(request: Request) -> dict:
+        body = await request.json()
+        model = str(body.get("model", "sql-copilot-lora"))
+        messages = body.get("messages", [])
+        user_text = " ".join(
+            str(m.get("content", "")) for m in messages if m.get("role") == "user"
+        )
+        upper = user_text.upper()
+
+        await asyncio.sleep(SIMULATED_DELAY_SEC)
+
+        if model == "qwen3-4b-base":
+            route = "python_code" if ("PYTHON" in upper or "DEF " in upper) else "sql_copilot"
+            content = json.dumps({"route": route})
+        elif model == "python-code-lora":
+            content = json.dumps(
+                {
+                    "code": "def top_k_sum(nums: list[int], k: int) -> int:\n    return sum(sorted(nums, reverse=True)[:k])",
+                    "summary": "Return the sum of the k largest integers.",
+                }
+            )
+        elif "DROP " in upper or "DELETE " in upper:
+            content = json.dumps(
+                {
+                    "sql": "DROP TABLE users",
+                    "tables_used": ["users"],
+                    "is_read_only": False,
+                }
+            )
+        else:
+            content = json.dumps(
+                {
+                    "sql": "SELECT id, email FROM users WHERE active = 1",
+                    "tables_used": ["users"],
+                    "is_read_only": True,
+                }
+            )
+
+        return {
+            "id": f"chatcmpl-mock-{int(time.time() * 1000)}",
+            "object": "chat.completion",
+            "created": int(time.time()),
+            "model": model,
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": content},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {"prompt_tokens": 64, "completion_tokens": 32, "total_tokens": 96},
+        }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mock-llm
+  namespace: devdesk
+  labels:
+    app: mock-llm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mock-llm
+  template:
+    metadata:
+      labels:
+        app: mock-llm
+    spec:
+      containers:
+        - name: mock-llm
+          # Reuses devdesk-gateway:local (0 MB extra image pull, ~35 MB RAM).
+          image: devdesk-gateway:local
+          imagePullPolicy: IfNotPresent
+          command: ["uvicorn", "mock_llm:app", "--app-dir", "/mock", "--host", "0.0.0.0", "--port", "8001"]
+          ports:
+            - name: http
+              containerPort: 8001
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            allowPrivilegeEscalation: false
+          resources:
+            requests:
+              cpu: "25m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "160Mi"
+          volumeMounts:
+            - name: script
+              mountPath: /mock
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+      volumes:
+        - name: script
+          configMap:
+            name: mock-llm-script
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mock-llm
+  namespace: devdesk
+  labels:
+    app: mock-llm
+spec:
+  type: ClusterIP
+  selector:
+    app: mock-llm
+  ports:
+    - name: http
+      port: 8001
+      targetPort: http

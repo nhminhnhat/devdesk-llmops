@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: devdesk
+  labels:
+    app.kubernetes.io/part-of: devdesk-ai
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: devdesk-gateway-config
+  namespace: devdesk
+data:
+  DEVDESK_CACHE_BACKEND: "redis"
+  REDIS_URL: "redis://redis.devdesk.svc.cluster.local:6379/0"
+  DEVDESK_CACHE_NAMESPACE: "devdesk:v1:lora-v2"
+  DEVDESK_CACHE_TTL_SEC: "3600"
+  DEVDESK_SQL_ROW_LIMIT: "1000"
+  DEVDESK_ACTIVE_PROVIDER: "modal_vllm"
+  # Default points to in-cluster mock-llm for $0 HPA load tests;
+  # swap to live Modal https://...modal.run/v1 for real GPU serving.
+  MODAL_VLLM_BASE_URL: "http://mock-llm.devdesk.svc.cluster.local:8001/v1"
+  LANGSMITH_TRACING: "false"
+  DEVDESK_GATEWAY_HOST: "0.0.0.0"
+  DEVDESK_GATEWAY_PORT: "8080"
