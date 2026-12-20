@@ -1,0 +1,314 @@
+{
+  "base_url": "http://127.0.0.1:30080",
+  "prom_url": "http://127.0.0.1:30090",
+  "workload_mix": {
+    "repeat_hot_pct": 30,
+    "shared_schema_pct": 50,
+    "fresh_python_pct": 20
+  },
+  "upstream_note": "In-cluster mock-llm (120ms simulated GPU delay, $0) + real Redis & HPA",
+  "sla_threshold": {
+    "p95_ms_lt": 500.0,
+    "error_rate_pct_lt": 1.0
+  },
+  "generated_at_utc": "2026-12-20T11:35:59Z",
+  "stages": [
+    {
+      "concurrency": 1,
+      "duration_sec": 25.04,
+      "total_requests": 270,
+      "ok_requests": 270,
+      "error_requests": 0,
+      "error_rate_pct": 0.0,
+      "rps": 10.78,
+      "cache_hit_pct": 32.59,
+      "p50_ms": 132.93,
+      "p95_ms": 142.06,
+      "p99_ms": 145.44,
+      "hit_p50_ms": 3.91,
+      "miss_p50_ms": 134.42,
+      "hpa_peak_replicas": 1,
+      "hpa_peak_cpu_pct": 54,
+      "sla_pass": true,
+      "hpa_timeline": [
+        {
+          "ts_epoch": 1797766438.6,
+          "current_replicas": 1,
+          "desired_replicas": 1,
+          "cpu_utilization_pct": 2,
+          "elapsed_sec": 0.1
+        },
+        {
+          "ts_epoch": 1797766443.7,
+          "current_replicas": 1,
+          "desired_replicas": 1,
+          "cpu_utilization_pct": 2,
+          "elapsed_sec": 5.1
+        },
+        {
+          "ts_epoch": 1797766448.7,
+          "current_replicas": 1,
+          "desired_replicas": 1,
+          "cpu_utilization_pct": 2,
+          "elapsed_sec": 10.2
+        },
+        {
+          "ts_epoch": 1797766453.8,
+          "current_replicas": 1,
+          "desired_replicas": 1,
+          "cpu_utilization_pct": 54,
+          "elapsed_sec": 15.2
+        },
+        {
+          "ts_epoch": 1797766458.8,
+          "current_replicas": 1,
+          "desired_replicas": 1,
+          "cpu_utilization_pct": 54,
+          "elapsed_sec": 20.3
+        },
+        {
+          "ts_epoch": 1797766463.7,
+          "current_replicas": 1,
+          "desired_replicas": 1,
+          "cpu_utilization_pct": 54,
+          "elapsed_sec": 25.0
+        }
+      ]
+    },
+    {
+      "concurrency": 5,
+      "duration_sec": 25.29,
+      "total_requests": 922,
+      "ok_requests": 922,
+      "error_requests": 0,
+      "error_rate_pct": 0.0,
+      "rps": 36.46,
+      "cache_hit_pct": 30.15,
+      "p50_ms": 160.72,
+      "p95_ms": 217.95,
+      "p99_ms": 478.87,
+      "hit_p50_ms": 7.53,
+      "miss_p50_ms": 186.88,
+      "hpa_peak_replicas": 2,
+      "hpa_peak_cpu_pct": 194,
+      "sla_pass": true,
+      "hpa_timeline": [
+        {
+          "ts_epoch": 1797766463.7,
+          "current_replicas": 1,
+          "desired_replicas": 1,
+          "cpu_utilization_pct": 54,
+          "elapsed_sec": 0.1
+        },
+        {
+          "ts_epoch": 1797766468.8,
+          "current_replicas": 1,
+          "desired_replicas": 2,
+          "cpu_utilization_pct": 96,
+          "elapsed_sec": 5.1
+        },
+        {
+          "ts_epoch": 1797766473.8,
+          "current_replicas": 1,
+          "desired_replicas": 2,
+          "cpu_utilization_pct": 96,
+          "elapsed_sec": 10.2
+        },
+        {
+          "ts_epoch": 1797766478.9,
+          "current_replicas": 1,
+          "desired_replicas": 2,
+          "cpu_utilization_pct": 96,
+          "elapsed_sec": 15.2
+        },
+        {
+          "ts_epoch": 1797766484.0,
+          "current_replicas": 2,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 194,
+          "elapsed_sec": 20.3
+        },
+        {
+          "ts_epoch": 1797766489.0,
+          "current_replicas": 2,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 194,
+          "elapsed_sec": 25.3
+        },
+        {
+          "ts_epoch": 1797766489.1,
+          "current_replicas": 2,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 194,
+          "elapsed_sec": 25.3
+        }
+      ]
+    },
+    {
+      "concurrency": 10,
+      "duration_sec": 25.18,
+      "total_requests": 1493,
+      "ok_requests": 1493,
+      "error_requests": 0,
+      "error_rate_pct": 0.0,
+      "rps": 59.29,
+      "cache_hit_pct": 31.08,
+      "p50_ms": 139.45,
+      "p95_ms": 349.93,
+      "p99_ms": 421.51,
+      "hit_p50_ms": 8.77,
+      "miss_p50_ms": 223.79,
+      "hpa_peak_replicas": 3,
+      "hpa_peak_cpu_pct": 206,
+      "sla_pass": true,
+      "hpa_timeline": [
+        {
+          "ts_epoch": 1797766489.1,
+          "current_replicas": 2,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 194,
+          "elapsed_sec": 0.1
+        },
+        {
+          "ts_epoch": 1797766494.2,
+          "current_replicas": 2,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 194,
+          "elapsed_sec": 5.1
+        },
+        {
+          "ts_epoch": 1797766499.3,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 98,
+          "elapsed_sec": 10.2
+        },
+        {
+          "ts_epoch": 1797766504.3,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 98,
+          "elapsed_sec": 15.3
+        },
+        {
+          "ts_epoch": 1797766509.4,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 98,
+          "elapsed_sec": 20.3
+        },
+        {
+          "ts_epoch": 1797766514.3,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 206,
+          "elapsed_sec": 25.2
+        }
+      ]
+    },
+    {
+      "concurrency": 20,
+      "duration_sec": 45.27,
+      "total_requests": 4154,
+      "ok_requests": 4154,
+      "error_requests": 0,
+      "error_rate_pct": 0.0,
+      "rps": 91.76,
+      "cache_hit_pct": 30.36,
+      "p50_ms": 154.48,
+      "p95_ms": 595.72,
+      "p99_ms": 797.75,
+      "hit_p50_ms": 11.57,
+      "miss_p50_ms": 193.72,
+      "hpa_peak_replicas": 3,
+      "hpa_peak_cpu_pct": 276,
+      "sla_pass": false,
+      "hpa_timeline": [
+        {
+          "ts_epoch": 1797766514.4,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 206,
+          "elapsed_sec": 0.1
+        },
+        {
+          "ts_epoch": 1797766519.4,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 206,
+          "elapsed_sec": 5.1
+        },
+        {
+          "ts_epoch": 1797766524.5,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 206,
+          "elapsed_sec": 10.2
+        },
+        {
+          "ts_epoch": 1797766529.6,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 155,
+          "elapsed_sec": 15.3
+        },
+        {
+          "ts_epoch": 1797766534.6,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 155,
+          "elapsed_sec": 20.3
+        },
+        {
+          "ts_epoch": 1797766539.7,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 155,
+          "elapsed_sec": 25.4
+        },
+        {
+          "ts_epoch": 1797766544.8,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 260,
+          "elapsed_sec": 30.5
+        },
+        {
+          "ts_epoch": 1797766549.9,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 260,
+          "elapsed_sec": 35.5
+        },
+        {
+          "ts_epoch": 1797766555.0,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 260,
+          "elapsed_sec": 40.7
+        },
+        {
+          "ts_epoch": 1797766559.6,
+          "current_replicas": 3,
+          "desired_replicas": 3,
+          "cpu_utilization_pct": 276,
+          "elapsed_sec": 45.3
+        }
+      ]
+    }
+  ],
+  "prometheus_snapshot": {
+    "targets_up": 3,
+    "scrape_urls": [
+      "http://10.244.0.12:8080/metrics",
+      "http://10.244.0.11:8080/metrics",
+      "http://10.244.0.13:8080/metrics"
+    ],
+    "promql": {
+      "rps": 81.47,
+      "cache_hit_pct": 30.18,
+      "p95_latency_ms": 447.93,
+      "guardrail_block_pct": null
+    }
+  }
+}

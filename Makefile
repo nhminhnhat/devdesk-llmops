@@ -1,4 +1,4 @@
-.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm serve-gateway serve-ui docker-build docker-run k8s-validate k8s-up k8s-status k8s-down
+.PHONY: help check types data preflight dry smoke full eval-smoke eval-full eval-watch eval-ps eval-logs eval-report mlflow serve-vllm smoke-vllm bench-vllm serve-gateway serve-ui docker-build docker-run k8s-validate k8s-up k8s-status k8s-down load-test
 .DEFAULT_GOAL := help
 
 SKILL ?= sql
@@ -18,7 +18,7 @@ HF_REPO_FLAG := $(if $(HF_REPO),--hf-repo-id $(HF_REPO),)
 REPO_ROOT := $(CURDIR)
 
 help: ## Show available Phase 1 & Phase 2 dev/debug targets
-	@awk 'BEGIN {FS = ":.*## "; print "Usage: make <target> [SKILL=sql|python] [GPU=a100|a10g|t4] [HF_REPO=user/repo] [VLLM_GPU=a10g|t4|a100] [VLLM_URL=https://...]\n"} /^[a-zA-Z_-]+:.*## / {printf "  %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "; print "Usage: make <target> [SKILL=sql|python] [GPU=a100|a10g|t4] [HF_REPO=user/repo] [VLLM_GPU=a10g|t4|a100] [VLLM_URL=https://...]\n"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-13s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 check: ## Run ruff lint, pytest, and CWD=/tmp auto-import gate ($0)
 	@echo "[1/3] Ruff lint..."
@@ -117,3 +117,6 @@ k8s-status: ## Show Pods, Services, HPA, and CPU/RAM usage in namespace devdesk
 
 k8s-down: ## Delete local kind cluster to reclaim laptop RAM
 	kind delete cluster --name $(KIND_CLUSTER)
+
+load-test: ## Run async Gateway SLA load test (c=1,5,10,20) and record Table 3 + HPA timeline
+	uv run python benchmarks/load_test_gateway.py --output docs/results/phase4_k8s_sla_report.json
