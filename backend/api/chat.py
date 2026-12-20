@@ -43,19 +43,14 @@ class GatewayService:
         self.classifier = classifier
         self.llm = llm
 
-    async def _try_cache_hit(self, cache_key: str | None, t0: float) -> ChatResponse | None:
-        if cache_key is None:
-            CACHE_EVENTS_TOTAL.labels(outcome="bypass").inc()
-            return None
+    async def _get_cached_response(self, cache_key: str, t0: float) -> ChatResponse | None:
         cached_json = await self.cache.get(cache_key)
         if cached_json is None:
-            CACHE_EVENTS_TOTAL.labels(outcome="miss").inc()
             return None
 
         try:
             cached = ChatResponse.model_validate_json(cached_json)
         except ValidationError:
-            CACHE_EVENTS_TOTAL.labels(outcome="miss").inc()
             return None
 
         elapsed_sec = time.monotonic() - t0
@@ -71,24 +66,65 @@ class GatewayService:
             update={"cache_hit": True, "latency_ms": round(elapsed_sec * 1000, 2)}
         )
 
+    async def _store_cache_keys(
+        self,
+        raw_payload: str,
+        *,
+        req_key: str | None,
+        resolved_key: str | None,
+    ) -> None:
+        if resolved_key is None:
+            return
+        await self.cache.set(resolved_key, raw_payload, ttl_sec=self.settings.cache_ttl_sec)
+        # Write the request key alias so future `route="auto"` calls hit before the router.
+        if req_key is not None and req_key != resolved_key:
+            await self.cache.set(req_key, raw_payload, ttl_sec=self.settings.cache_ttl_sec)
+
     async def handle_chat(self, request: ChatRequest) -> ChatResponse:
-        """Process one `POST /v1/chat` request end-to-end without blocking the event loop."""
+        """Process one `POST /v1/chat` request end-to-end with two-stage L1 cache sharing."""
         t0 = time.monotonic()
         fixed_route = None if request.route == "auto" else request.route
-        cache_key = build_post_cache_key(
+        req_key = build_post_cache_key(
             request,
             namespace=self.settings.cache_namespace,
             resolved_route=fixed_route,
         )
-        cached = await self._try_cache_hit(cache_key, t0)
-        if cached is not None:
-            return cached
+        if req_key is None:
+            CACHE_EVENTS_TOTAL.labels(outcome="bypass").inc()
+        else:
+            cached = await self._get_cached_response(req_key, t0)
+            if cached is not None:
+                return cached
 
         resolved_route: RouteName = (
             fixed_route if fixed_route is not None else await self.classifier.classify(
                 request.messages
             )
         )
+        resolved_key = (
+            None
+            if req_key is None
+            else (
+                req_key
+                if fixed_route is not None
+                else build_post_cache_key(
+                    request,
+                    namespace=self.settings.cache_namespace,
+                    resolved_route=resolved_route,
+                )
+            )
+        )
+        if resolved_key is not None and resolved_key != req_key:
+            cached = await self._get_cached_response(resolved_key, t0)
+            if cached is not None:
+                if req_key is not None:
+                    await self.cache.set(
+                        req_key, cached.model_dump_json(), ttl_sec=self.settings.cache_ttl_sec
+                    )
+                return cached
+        if req_key is not None:
+            CACHE_EVENTS_TOTAL.labels(outcome="miss").inc()
+
         provider_name, model_name, raw_text = await self._invoke_upstream(resolved_route, request)
         parsed = self._parse_contract(resolved_route, provider_name, raw_text)
         safe_payload, report = apply_guardrails(
@@ -130,12 +166,11 @@ class GatewayService:
             latency_ms=round(elapsed_sec * 1000, 2),
             guardrail=report,
         )
-        if cache_key is not None:
-            await self.cache.set(
-                cache_key,
-                response.model_dump_json(),
-                ttl_sec=self.settings.cache_ttl_sec,
-            )
+        await self._store_cache_keys(
+            response.model_dump_json(),
+            req_key=req_key,
+            resolved_key=resolved_key,
+        )
 
         GATEWAY_REQUESTS_TOTAL.labels(
             route=resolved_route,

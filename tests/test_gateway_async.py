@@ -187,3 +187,31 @@ def test_structured_output_kwargs_and_content_extraction() -> None:
         [{"type": "text", "text": '```json\n{"route":"sql_copilot"}\n```'}]
     )
     assert extracted == '{"route":"sql_copilot"}'
+
+
+def test_post_chat_shares_cache_between_explicit_and_auto_routes() -> None:
+    """Two-stage lookup shares L1 cache bidirectionally between explicit and auto routes."""
+    raw_sql = json.dumps(
+        {"sql": "SELECT id FROM users", "tables_used": ["users"], "is_read_only": True}
+    )
+    msg = [{"role": "user", "content": "List user ids"}]
+
+    app1, clf1, llm1 = _build_test_app(raw_sql, route="sql_copilot")
+    with TestClient(app1) as client:
+        r_explicit = client.post("/v1/chat", json={"messages": msg, "route": "sql_copilot"}).json()
+        r_auto_1 = client.post("/v1/chat", json={"messages": msg, "route": "auto"}).json()
+        r_auto_2 = client.post("/v1/chat", json={"messages": msg, "route": "auto"}).json()
+    assert r_explicit["cache_hit"] is False
+    assert r_auto_1["cache_hit"] is True
+    assert r_auto_2["cache_hit"] is True
+    assert llm1.calls == 1
+    assert clf1.calls == 1  # Third call hits pre-router alias without calling classifier again.
+
+    app2, clf2, llm2 = _build_test_app(raw_sql, route="sql_copilot")
+    with TestClient(app2) as client:
+        r_a = client.post("/v1/chat", json={"messages": msg, "route": "auto"}).json()
+        r_e = client.post("/v1/chat", json={"messages": msg, "route": "sql_copilot"}).json()
+    assert r_a["cache_hit"] is False
+    assert r_e["cache_hit"] is True
+    assert llm2.calls == 1
+    assert clf2.calls == 1
